@@ -1253,6 +1253,14 @@ function shPay({ id, url }) {
     <p class="tiny muted center">אחרי התשלום חוזרים לכאן, והשיעור יופיע לבד.</p>`}
   </div>`;
 }
+// חזרה לאפליקציה אחרי יותר מדקה: מרעננים את הנתונים מהשרת (לקוחות, מנויים, הרשמות)
+let hiddenAt = 0;
+document.addEventListener('visibilitychange', async () => {
+  if (document.visibilityState === 'hidden') { hiddenAt = Date.now(); return; }
+  if (!LIVE || !S.user || !hiddenAt || Date.now() - hiddenAt < 60e3) return;
+  if (ui.sheet && ['pay', 'checkout'].includes(ui.sheet.type)) return;   // לא מפריעים באמצע תשלום
+  try { await API.sync(); render(); if (ui.sheet) renderSheet(); } catch { /* */ }
+});
 // חזרה לאפליקציה אחרי תשלום בחלון אחר (ביט): בודקים אם התשלום עבר
 document.addEventListener('visibilitychange', async () => {
   if (document.visibilityState !== 'visible' || !LIVE || ui.sheet?.type !== 'pay' || !ui.sheet.uniqId || String(ui.sheet.id || '').startsWith('sub:')) return;
