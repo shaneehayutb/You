@@ -395,13 +395,13 @@ function shStudent({ id }) {
 
 /* ---------- לשונית "פרופיל" של שחר ---------- */
 const NOTIFY = [
-  ['booked', 'מישהי נרשמה לשיעור'],
-  ['cancelled', 'מישהי ביטלה הרשמה'],
-  ['newClient', 'לקוחה חדשה הצטרפה'],
-  ['cardEnding', 'כרטיסייה של לקוחה נגמרת'],
+  ['booked', 'מישהי נרשמה לשיעור (שיעור בודד, ניסיון או כרטיסייה)'],
+  ['cancelled', 'מישהי ביטלה הרשמה, סימנה "לא אגיע" או ביטלה מנוי'],
+  ['purchase', 'מישהי קנתה (שיעור, כרטיסייה או מנוי חדש)'],
+  ['newClient', 'לקוחה חדשה סיימה הרשמה'],
   ['songs', 'תזכורת להעלות שירים (4 שעות אחרי שיעור)'],
-];
-const notifyPrefs = () => ({ booked: true, cancelled: true, newClient: true, cardEnding: false, songs: false, ...(S.adminNotify || {}) });
+]
+const notifyPrefs = () => ({ booked: true, cancelled: true, purchase: true, newClient: true, songs: false, ...(S.adminNotify || {}) });
 
 /* ---------- טפסי הרשמה מהאתר (form.html) ---------- */
 const FORM_URL = 'https://shaneehayutb.github.io/You/form.html';
@@ -560,7 +560,7 @@ function vAdminProfile() {
       ${NOTIFY.map(([k, label]) => `<div class="list-row"><span class="grow">${label}</span>
         <button class="switch ${np[k] ? 'on' : ''}" data-act="adNotify" data-k="${k}" aria-label="${label}"></button></div>`).join('')}
     </div>
-    <p class="tiny muted" style="margin:8px 4px 0">כרגע נשלחת לטלפון התזכורת לשירים. השאר יגיעו בהמשך.</p>
+    <p class="tiny muted" style="margin:8px 4px 0">ההתראות מגיעות לטלפון (באפליקציה באייפון) וגם כהודעה באפליקציה. טופס חדש מהאתר — תמיד. לא נשלחות התראות על מה שאת עושה בעצמך.</p>
 
     <div class="section-title"><h2>עוד</h2></div>
     <div class="card" style="padding:4px 18px;margin:0">
@@ -1034,7 +1034,7 @@ document.addEventListener('click', e => {
       const k = el.dataset.k, on = !notifyPrefs()[k], np = { ...notifyPrefs(), [k]: on };
       return (async () => {
         // התראה לטלפון של שחר: צריך אישור התראות באייפון
-        if (LIVE && on && k === 'songs' && !(await API.enablePush(true))) {
+        if (LIVE && on && !(await API.enablePush(true))) {
           return toast(PLATFORM === 'ios' ? 'כדי לקבל התראות צריך לאשר אותן בהגדרות האייפון ← YOU ← הודעות' : 'התראות לטלפון מגיעות רק באפליקציה באייפון');
         }
         S.adminNotify = np; save(); render();
