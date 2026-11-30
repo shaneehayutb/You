@@ -791,7 +791,21 @@ ${lessons}
   </div>`;
 }
 
-window.EXTRA_SHEETS = { intakes: shIntakes, clientFile: shClientFile, sales: shSales, revenue: shRevenue, adminClass: shAdminClass2, editClass: shEditClass, broadcast: shBroadcast, students: shStudents, student: shStudent };
+// קישור פרטי הגעה: קודם רואים ובודקים, ורק אז שולחים
+function shDirLink({ id, url }) {
+  const s = students().find(x => x.id === id);
+  const msg = `היי ${firstName(s?.name || '')} 🤍 הנה כל פרטי ההגעה לסטודיו, כולל סרטון קצר:\n${url}`;
+  return `<div class="stack">
+    <button class="link small" data-act="adStudent" data-id="${id}" style="align-self:flex-start">→ חזרה ל${esc(s?.name || 'לקוחה')}</button>
+    <h1>📍 קישור לפרטי ההגעה</h1>
+    <p class="muted small">קישור אישי ל${esc(s?.name || 'לקוחה')}, בתוקף 60 יום.</p>
+    <a class="btn block soft" href="${esc(url)}" target="_blank" rel="noopener">👀 לראות את הדף שהיא תקבל</a>
+    <div class="card" style="margin:0"><p class="tiny muted">ההודעה שתישלח:</p><p class="small" style="white-space:pre-wrap;word-break:break-all;margin-top:4px">${esc(msg)}</p></div>
+    ${s?.phone ? `<a class="btn block" href="${waLink(s.phone, msg)}" target="_blank" rel="noopener">שליחה בוואטסאפ</a>` : '<p class="tiny muted">אין לה טלפון במערכת. אפשר להעתיק ולשלוח.</p>'}
+    <button class="btn block ghost" data-act="adDirCopy" data-v="${esc(msg)}">העתקת ההודעה</button>
+  </div>`;
+}
+window.EXTRA_SHEETS = { intakes: shIntakes, dirLink: shDirLink, clientFile: shClientFile, sales: shSales, revenue: shRevenue, adminClass: shAdminClass2, editClass: shEditClass, broadcast: shBroadcast, students: shStudents, student: shStudent };
 
 /* ---------- פעולות ---------- */
 const reopen = () => { renderSheet(); render(); };
@@ -987,14 +1001,10 @@ document.addEventListener('click', e => {
     }
     case 'adDirLink': {
       const s = students().find(x => x.id === id); if (!s) return;
-      return API.directionsLink(id).then(async t => {
-        const url = `https://shaneehayutb.github.io/You/directions.html?k=${t}`;
-        const msg = `היי ${firstName(s.name)} 🤍 הנה כל פרטי ההגעה לסטודיו, כולל סרטון קצר:\n${url}`;
-        try { await navigator.clipboard?.writeText(msg); } catch { /* */ }
-        if (s.phone) { window.open(waLink(s.phone, msg), '_blank'); toast('נפתח וואטסאפ עם הקישור (וגם הועתק)'); }
-        else toast('הקישור הועתק. אפשר להדביק בוואטסאפ');
-      }).catch(e => toast(errHe(e)));
+      return API.directionsLink(id).then(t => openSheet({ type: 'dirLink', id, url: `https://shaneehayutb.github.io/You/directions.html?k=${t}` }))
+        .catch(e => toast(errHe(e)));
     }
+    case 'adDirCopy': { const v = el.dataset.v || ''; return (navigator.clipboard?.writeText(v) || Promise.reject()).then(() => toast('הועתק ✓'), () => toast(v)); }
     case 'adClientTab': { ui.clientTab = el.dataset.v; return render(); }
     case 'adArchive': {
       const s = students().find(x => x.id === id); if (!s) return;
