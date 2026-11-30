@@ -470,6 +470,7 @@ const API = {
   markRefunded(purchaseId, amount) { return call(sb.rpc('admin_mark_refunded', { p_purchase: purchaseId, p_amount: amount })); },
   extendPurchase(purchaseId, days) { return call(sb.rpc('admin_extend_purchase', { p_purchase: purchaseId, p_days: days })); },
   setArchived(userId, archived) { return call(sb.rpc('admin_set_archived', { p_user: userId, p_archived: archived })); },
+  directionsLink(userId) { return call(sb.rpc('admin_directions_link', { p_user: userId })); },
   setBlocked(userId, blocked) { return call(sb.rpc('admin_set_blocked', { p_user: userId, p_blocked: blocked })); },
   async saveSubPrices(list) {
     for (const p of list) {

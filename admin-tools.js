@@ -337,6 +337,7 @@ function shStudent({ id }) {
       <span class="small" dir="ltr" style="user-select:all;word-break:break-all">${esc(s.email)}</span>
       <button class="btn sm ghost" data-act="adCopy" data-v="${esc(s.email)}">העתקה</button></div>` : ''}
     ${LIVE ? `<button class="btn block soft" data-act="adFile" data-id="${s.id}">📄 תיק לקוחה: שיעורים, הצהרת בריאות ותקנון</button>` : ''}
+    ${LIVE ? `<button class="btn block soft" data-act="adDirLink" data-id="${s.id}">📍 שליחת קישור לפרטי ההגעה</button>` : ''}
     <div class="row" style="gap:12px">
       <div class="card grow center" style="margin:0"><p class="muted small">שיעורים שרקדה</p><h2>${s.attended || 0}</h2></div>
       <div class="card grow center" style="margin:0"><p class="muted small">שיעור אחרון</p><h2 style="font-size:20px">${s.lastAt ? fmtDate(s.lastAt) : '—'}</h2></div>
@@ -983,6 +984,16 @@ document.addEventListener('click', e => {
       p.expiresAt = Math.max(p.expiresAt, now()) + d * DAY;
       save(); renderSheet(); render();
       return toast(`התוקף הוארך עד ${fmtDate(p.expiresAt)}`);
+    }
+    case 'adDirLink': {
+      const s = students().find(x => x.id === id); if (!s) return;
+      return API.directionsLink(id).then(async t => {
+        const url = `https://shaneehayutb.github.io/You/directions.html?k=${t}`;
+        const msg = `היי ${firstName(s.name)} 🤍 הנה כל פרטי ההגעה לסטודיו, כולל סרטון קצר:\n${url}`;
+        try { await navigator.clipboard?.writeText(msg); } catch { /* */ }
+        if (s.phone) { window.open(waLink(s.phone, msg), '_blank'); toast('נפתח וואטסאפ עם הקישור (וגם הועתק)'); }
+        else toast('הקישור הועתק. אפשר להדביק בוואטסאפ');
+      }).catch(e => toast(errHe(e)));
     }
     case 'adClientTab': { ui.clientTab = el.dataset.v; return render(); }
     case 'adArchive': {
