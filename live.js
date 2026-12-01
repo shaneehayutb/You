@@ -185,7 +185,8 @@ const API = {
     if (settings?.texts) S.texts = settings.texts;
     if (settings?.admin_notify) S.adminNotify = settings.admin_notify;
     if (typeof applyProducts === 'function') applyProducts(prods.map(p => ({ id: p.id, price: p.price_ils, credits: p.credits, days: p.valid_days })));
-    if (S.isAdmin) S.adminData = null;   // נטען מחדש במסך הניהול
+    // ניהול: לא מוחקים את הנתונים (כדי שהמסך לא יתרוקן), רק מרעננים ברקע
+    if (S.isAdmin && typeof refreshAdminData === 'function') refreshAdminData();
     // מנויים חודשיים
     S.subsEnabled = !!settings?.subs_enabled;
     S.termsVersion = settings?.terms_version ? Date.parse(settings.terms_version) : null;
@@ -414,7 +415,7 @@ const API = {
     // חשבון הבודק של אפל (John Apple): לא מוצג ברשימת הלקוחות. לא למחוק אותו
     const HIDDEN_CLIENTS = ['284616f2-4330-4063-87da-344d53d442ee', 'a6f7ac69-bc4e-4d4f-9f36-3541f789edd1'];   // הבודק של אפל · חשבון בדיקה Shsb
     const yearAgo = new Date(Date.now() - 400 * 864e5).toISOString();
-    const [profs, purch, hs, books, prods, cls, orders] = await Promise.all([
+    const [profs, purch, hs, books, prods, cls, orders, subs] = await Promise.all([
       call(sb.from('profiles').select('*').eq('is_admin', false).not('id', 'in', `(${HIDDEN_CLIENTS.join(',')})`)),
       call(sb.from('purchases').select('*')),
       call(sb.from('health_declarations').select('user_id,dance,details,needs_cert,cert_path,valid_until,signed_at').order('signed_at', { ascending: false })),
@@ -422,6 +423,7 @@ const API = {
       call(sb.from('products').select('id,name')),
       call(sb.from('classes').select('starts_at,duration_min,cancelled_at').gte('starts_at', yearAgo)),
       call(sb.from('payment_orders').select('purchase_id,tx_number,paid_at').eq('status', 'paid')),
+      call(sb.from('subscriptions').select('*').in('status', ['active', 'cancelled', 'failed']).order('created_at', { ascending: false })).catch(() => []),
     ]);
     const txOf = {}; for (const o of orders) if (o.purchase_id) txOf[o.purchase_id] = o.tx_number || '';
     const ts = x => x ? Date.parse(x) : null;
@@ -445,7 +447,6 @@ const API = {
       };
     });
     const classes = cls.map(c => ({ start: ts(c.starts_at), dur: c.duration_min, cancelled: !!c.cancelled_at }));
-    const subs = await call(sb.from('subscriptions').select('*').in('status', ['active', 'cancelled', 'failed']).order('created_at', { ascending: false })).catch(() => []);
     const nameOf = id => profs.find(p => p.id === id)?.full_name || '—';
     return { students, purchases, classes, subs: subs.map(x => ({ ...x, name: nameOf(x.user_id) })) };
   },

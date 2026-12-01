@@ -161,10 +161,7 @@ function attention() {
 
 /* ---------- לשונית "לקוחות" ---------- */
 function adminEnsureLoaded() {
-  if (LIVE && !S.adminData && !S._adminLoading) {
-    S._adminLoading = true;
-    API.adminLoad().then(d => { S.adminData = d; }).catch(e => toast(errHe(e))).finally(() => { S._adminLoading = false; render(); });
-  }
+  if (LIVE && !S.adminData) refreshAdminData();
 }
 
 function vClients() {
@@ -231,7 +228,7 @@ function shAdminClass2({ id }) {
     ${past && !c.cancelled && roster.length ? '<p class="tiny muted" style="margin-top:-4px">מסמנים ✓ למי שהגיעה ו-✕ למי שלא. אפשר "כולן הגיעו" ואז לתקן רק את מי שחסרה.</p>' : ''}
     <div class="card" style="padding:2px 14px;margin:0">
       ${roster.map(r => `<div class="list-row">
-        <div class="grow"><b>${esc(r.name)}</b><div class="tags">${r.first ? '<span class="tag first">פעם ראשונה ✨</span>' : ''}${photoBadge(r.photo)}${healthBadges(r.health)}</div></div>
+        <button class="grow plain" style="text-align:right" ${LIVE ? `data-act="adFile" data-id="${r.id}"` : `data-act="adStudent" data-id="${r.id}"`} aria-label="תיק לקוחה של ${esc(r.name)}"><b>${esc(r.name)}</b> <span class="muted small">‹</span><div class="tags">${r.first ? '<span class="tag first">פעם ראשונה ✨</span>' : ''}${photoBadge(r.photo)}${healthBadges(r.health)}</div></button>
         ${past && !c.cancelled ? `<div class="att">
           <button class="${r.attended === true ? 'on' : ''}" data-act="adAttend" data-id="${c.id}" data-b="${r.bookingId}" data-v="1" aria-label="הגיעה">✓</button>
           <button class="${r.attended === false ? 'on no' : ''}" data-act="adAttend" data-id="${c.id}" data-b="${r.bookingId}" data-v="0" aria-label="לא הגיעה">✕</button>
@@ -810,8 +807,28 @@ window.EXTRA_SHEETS = { intakes: shIntakes, dirLink: shDirLink, clientFile: shCl
 
 /* ---------- פעולות ---------- */
 const reopen = () => { renderSheet(); render(); };
-function afterLive(p, msg) {
-  return liveDo(async () => { await p(); S.adminData = await API.adminLoad(); }, msg, false).then(() => renderSheet());
+// פעולת ניהול: מאשרות מיד, והנתונים מתרעננים ברקע (בלי לחכות)
+async function afterLive(p, msg) {
+  if (busy) return; busy = true;
+  try { await p(); }
+  catch (e) { busy = false; return toast(errHe(e)); }
+  busy = false;
+  if (msg) toast(msg);
+  renderSheet();
+  API.sync().then(() => render()).catch(() => {});   // כולל רענון נתוני הניהול
+}
+// רענון נתוני הניהול ברקע — פעם אחת בכל רגע נתון
+function refreshAdminData() {
+  if (!LIVE) return;
+  if (S._adminLoading) return S._adminLoadP;
+  S._adminLoading = true;
+  S._adminLoadP = API.adminLoad().then(d => {
+    S.adminData = d; render();
+    // לא מרעננים חלון פתוח בזמן שמקלידים בו
+    const a = document.activeElement;
+    if (ui.sheet && !(a && /INPUT|TEXTAREA|SELECT/.test(a.tagName) && a.closest('.sheet'))) renderSheet();
+  }).catch(e => toast(errHe(e))).finally(() => { S._adminLoading = false; });
+  return S._adminLoadP;
 }
 
 document.addEventListener('input', e => {
