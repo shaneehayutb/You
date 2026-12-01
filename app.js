@@ -125,6 +125,7 @@ function save() {
 
 /** פעולה מול השרת: מריצים, טוענים מחדש, מציגים. שגיאות מתורגמות לעברית */
 let busy = false;
+let submitting = false;   // הצהרה / תקנון בשליחה — מונע שליחה כפולה
 async function liveDo(fn, okMsg, close = true) {
   if (busy) return; busy = true;
   try {
@@ -1549,9 +1550,12 @@ document.addEventListener('click', e => {
       const needsCert = a.some(Boolean);
       if (LIVE) {
         const payload = { answers: a, dance: f.dance, details: val('f-details'), signature: val('f-sign'), parentName: (S.user.age || 99) < 18 ? val('f-parent') : null };
+        if (submitting) return;   // לחיצה כפולה לא שולחת פעמיים
+        submitting = true; if (el) { el.disabled = true; el.textContent = 'שומרת…'; }
         return (async () => {
           try { await API.signHealth(payload, pendingCertFile); pendingCertFile = null; await API.sync(); go({ screen: 'terms' }); }
-          catch (e) { toast(errHe(e)); }
+          catch (e) { toast(errHe(e)); if (el) { el.disabled = false; el.textContent = 'המשך'; } }
+          finally { submitting = false; }
         })();
       }
       S.user.health = {
@@ -1569,8 +1573,12 @@ document.addEventListener('click', e => {
       if (!document.getElementById('f-tok').checked) return toast('צריך לאשר את התקנון כדי להמשיך');
       if (!document.getElementById('f-tpriv').checked) return toast('צריך לאשר את מדיניות הפרטיות כדי להמשיך');
       if (LIVE) {
+        if (submitting) return;
+        submitting = true; if (el) { el.disabled = true; el.textContent = 'שומרת…'; }
         return (async () => {
-          try { await API.acceptTerms(ui.form.photo); await API.sync(); } catch (e) { return toast(errHe(e)); }
+          try { await API.acceptTerms(ui.form.photo); await API.sync(); }
+          catch (e) { if (el) { el.disabled = false; el.textContent = again ? 'אישור והמשך' : 'סיום והמשך לרכישה'; } return toast(errHe(e)); }
+          finally { submitting = false; }
           go({ screen: null, tab: 'home' });
           if (again) return toast('תודה! התקנון אושר 🤍');
           if (needsCertMissing()) toast('תודה! אל תשכחי להעלות אישור רפואי מהפרופיל לפני השיעור הראשון 🤍');

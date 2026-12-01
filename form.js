@@ -178,6 +178,7 @@ function renderDone() {
 function mark(el) { if (!el) return; el.classList.add('f-err'); el.scrollIntoView({ behavior: 'smooth', block: 'center' }); setTimeout(() => el.classList.remove('f-err'), 2500); }
 
 async function send() {
+  if (busy || sent) return;   // לחיצה כפולה לא שולחת פעמיים
   keepInputs();
   if ((f.name || '').trim().length < 2) { mark(document.getElementById('f-name')); return toast('איך קוראים לך?'); }
   if (!(/^[\u05D0-\u05EA\s'"׳״\-]+$/.test(f.name.trim()) && (f.name.match(/[\u05D0-\u05EA]/g) || []).length >= 2)) { mark(document.getElementById('f-name')); return toast('נא לכתוב את השם בעברית 🙂'); }
