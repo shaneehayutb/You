@@ -389,8 +389,8 @@ function shStudent({ id }) {
     <p class="tiny muted" style="margin-top:-4px">הסכום ייכנס להכנסות החודש ולקובץ האקסל.</p>
     <button class="btn block soft" data-act="adGrant" data-id="${s.id}">הוספה</button>
 
-    <button class="btn block soft" data-act="adArchive" data-id="${s.id}">${s.archived ? '↩︎ החזרה לרשימת הלקוחות' : 'הסרה מהרשימה'}</button>
-    <p class="tiny muted center" style="margin-top:-6px">${s.archived ? 'היא ברשימת "הוסרו".' : 'היא לא נמחקת, רק עוברת ל"הוסרו". כל הפרטים שלה נשמרים.'} אם תקנה או תירשם לשיעור, תחזור לבד.</p>
+    ${isActiveClient(s) ? `<p class="tiny muted center">יש לה מנוי, כרטיסייה או שיעור קרוב, ולכן היא ברשימת הפעילות.</p>` : `<button class="btn block soft" data-act="adArchive" data-id="${s.id}">${s.archived ? '↩︎ החזרה לרשימת הלקוחות' : 'הסרה מהרשימה'}</button>
+    <p class="tiny muted center" style="margin-top:-6px">${s.archived ? 'היא ברשימת "הוסרו".' : 'היא לא נמחקת, רק עוברת ל"הוסרו". כל הפרטים שלה נשמרים.'} אם תקנה או תירשם לשיעור, תחזור לבד.</p>`}
     <button class="btn block ghost" data-act="adBlock" data-id="${s.id}" style="color:var(--rose-deep)">${s.blocked ? 'ביטול החסימה' : 'חסימה (לא תוכל להירשם לשיעורים)'}</button>
   </div>`;
 }
