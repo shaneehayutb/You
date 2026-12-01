@@ -146,7 +146,7 @@ const isActiveClient = s => !!(subOf(s) || activeCard(s) || (s.nextAt && isFinit
 function attention() {
   const out = [];
   for (const s of students()) {
-    if (s.blocked || s.archived) continue;
+    if (s.blocked || (s.archived && !isActiveClient(s))) continue;
     const fn = firstName(s.name), why = [];
     let msg = '';
     if (!s.termsAt) { why.push('עוד לא אישרה תקנון'); msg ||= `היי ${fn} 🤍 כדי להשלים את ההרשמה צריך רק לאשר את התקנון באפליקציה`; }
@@ -170,7 +170,8 @@ function adminEnsureLoaded() {
 function vClients() {
   adminEnsureLoaded();
   // "הוסרו" — לקוחות ששחר הסירה מהרשימה (לא נמחקות; חוזרות לבד אם קונות או נרשמות)
-  const all = students(), removed = all.filter(s => s.archived), list = all.filter(s => !s.archived);
+  // מי שיש לה מנוי / כרטיסייה / שיעור קרוב — תמיד ברשימה, גם אם הוסרה בטעות
+  const all = students(), removed = all.filter(s => s.archived && !isActiveClient(s)), list = all.filter(s => !removed.includes(s));
   const att = attention(), q = (ui.clientQ || '').trim();
   const loading = LIVE && !S.adminData;
   const m0 = new Date(); m0.setDate(1); m0.setHours(0, 0, 0, 0);
