@@ -870,9 +870,11 @@ function classRow(c, opts = {}) {
 }
 
 /** הודעות מהסטודיו (למשל ביטול שיעור) */
-function noticesBlock() {
+// ההתראות של שחר (נרשמה / ביטלה / קנתה) מוצגות במסך הניהול, לא ב"צפייה כלקוחה"
+function noticesBlock(inAdmin = false) {
+  if (S.isAdmin && !inAdmin) return '';
   const list = S.notices.filter(n => !n.read);
-  return list.map(n => `<div class="card notice fade-in">
+  return (inAdmin && list.length > 1 ? `<div class="row between" style="margin-top:6px"><span class="small muted">${list.length} עדכונים חדשים</span><button class="link small" data-act="readAllNotices">סגירת הכול</button></div>` : '') + list.map(n => `<div class="card notice fade-in">
     <div class="row between"><b>${esc(n.title)}</b><button class="link tiny" data-act="readNotice" data-id="${n.id}">סגירה</button></div>
     <p class="small" style="margin-top:4px">${esc(n.text)}</p>
   </div>`).join('');
@@ -1095,6 +1097,7 @@ function vAdmin() {
   const weekCls = S.classes.filter(c => c.start > now() && c.start < now() + 7 * D && !c.cancelled);
   if (typeof adminEnsureLoaded === 'function') adminEnsureLoaded();
   return `${header('ניהול')}
+    ${noticesBlock(true)}
     <div class="stats">
       <div class="card center"><p class="muted small">שיעורים השבוע</p><h2>${weekCls.length}</h2></div>
       <div class="card center"><p class="muted small">הרשמות השבוע</p><h2>${weekCls.reduce((s, c) => s + c.cap - spotsLeft(c), 0)}</h2></div>
@@ -1446,8 +1449,16 @@ document.addEventListener('click', e => {
       })();
     }
     case 'admin': if (LIVE && !S.isAdmin) return; S.admin = !S.admin; save(); return go({ tab: S.admin ? 'admin' : 'me' });
-    case 'readNotice': if (LIVE) return liveDo(() => API.readNotice(id), null, false);
-    { S.notices.find(n => n.id === id).read = true; save(); return render(); }
+    case 'readNotice': {   // נסגר מיד; נשמר בשרת ברקע
+      const n = S.notices.find(x => x.id === id); if (n) n.read = true; save(); render();
+      if (LIVE) API.readNotice(id).catch(() => {});
+      return;
+    }
+    case 'readAllNotices': {
+      const open = S.notices.filter(x => !x.read); open.forEach(x => { x.read = true; }); save(); render();
+      if (LIVE) Promise.all(open.map(x => API.readNotice(x.id))).catch(() => {});
+      return;
+    }
     case 'delVideo': return removeVideo(id);
     case 'editProfile': return openSheet({ type: 'editProfile' });
     case 'saveProfile': {
