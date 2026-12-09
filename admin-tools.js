@@ -229,6 +229,7 @@ function shAdminClass2({ id }) {
     <div class="card" style="padding:2px 14px;margin:0">
       ${roster.map(r => `<div class="list-row">
         <button class="grow plain" style="text-align:right" ${LIVE ? `data-act="adFile" data-id="${r.id}"` : `data-act="adStudent" data-id="${r.id}"`} aria-label="תיק לקוחה של ${esc(r.name)}"><b>${esc(r.name)}</b> <span class="muted small">‹</span><div class="tags">${r.first ? '<span class="tag first">פעם ראשונה ✨</span>' : ''}${photoBadge(r.photo)}${healthBadges(r.health)}</div></button>
+        ${!past && !c.cancelled && LIVE ? `<button class="btn sm ghost" data-act="adMove" data-b="${r.bookingId}" data-u="${r.id}" data-c="${c.id}" data-k="${classKind(c)}">העברה</button>` : ''}
         ${past && !c.cancelled ? `<div class="att">
           <button class="${r.attended === true ? 'on' : ''}" data-act="adAttend" data-id="${c.id}" data-b="${r.bookingId}" data-v="1" aria-label="הגיעה">✓</button>
           <button class="${r.attended === false ? 'on no' : ''}" data-act="adAttend" data-id="${c.id}" data-b="${r.bookingId}" data-v="0" aria-label="לא הגיעה">✕</button>
@@ -398,9 +399,10 @@ const NOTIFY = [
   ['cancelled', 'מישהי ביטלה הרשמה, סימנה "לא אגיע" או ביטלה מנוי'],
   ['purchase', 'מישהי קנתה (שיעור, כרטיסייה או מנוי חדש)'],
   ['newClient', 'לקוחה חדשה סיימה הרשמה'],
+  ['attendance', 'תזכורת לסמן נוכחות (שעה אחרי שיעור)'],
   ['songs', 'תזכורת להעלות שירים (4 שעות אחרי שיעור)'],
 ]
-const notifyPrefs = () => ({ booked: true, cancelled: true, purchase: true, newClient: true, songs: false, ...(S.adminNotify || {}) });
+const notifyPrefs = () => ({ booked: true, cancelled: true, purchase: true, newClient: true, attendance: true, songs: false, ...(S.adminNotify || {}) });
 
 /* ---------- טפסי הרשמה מהאתר (form.html) ---------- */
 const FORM_URL = 'https://shaneehayutb.github.io/You/form.html';
@@ -731,7 +733,7 @@ function shClientFile({ id }) {
   const past = books.filter(b => !upcoming.includes(b)).reverse();
   const row = (b, st) => `<div class="list-row"><span class="grow">${esc(b.classes.title)}<span class="tiny muted" style="display:block">${when(b)}${pname(b) ? ' · ' + esc(pname(b)) : ''}</span></span><span class="small">${st}</span></div>`;
   const lessons = `<h3>רשומה לשיעורים</h3>
-    <div class="card" style="padding:2px 14px;margin:0">${upcoming.map(b => row(b, '<b>רשומה ✓</b>')).join('') || '<p class="small muted" style="padding:10px 0">לא רשומה לשיעורים קרובים</p>'}</div>
+    <div class="card" style="padding:2px 14px;margin:0">${upcoming.map(b => row(b, `<button class="btn sm ghost" data-act="adMove" data-b="${b.id}" data-u="${id}" data-c="${b.classes.id || ''}" data-k="${b.classes.kind || ''}">העברה</button>`)).join('') || '<p class="small muted" style="padding:10px 0">לא רשומה לשיעורים קרובים</p>'}</div>
     <h3>היסטוריית שיעורים</h3>
     <div class="card" style="padding:2px 14px;margin:0">${past.map(b => row(b, Date.parse(b.classes.starts_at) > now() && b.status !== 'booked' ? esc(BST[b.status] || b.status) : b.classes.cancelled_at ? 'השיעור בוטל' : esc(BST[b.status] || b.status))).join('') || '<p class="small muted" style="padding:10px 0">עוד אין שיעורים</p>'}</div>`;
   const yn = v => v === true ? '<b style="color:var(--rose-deep)">כן</b>' : v === false ? 'לא' : (typeof v === 'string' && v.trim()) ? `<b>${esc(v)}</b>` : '—';
@@ -803,7 +805,18 @@ function shDirLink({ id, url }) {
     <button class="btn block ghost" data-act="adDirCopy" data-v="${esc(msg)}">העתקת ההודעה</button>
   </div>`;
 }
-window.EXTRA_SHEETS = { intakes: shIntakes, dirLink: shDirLink, clientFile: shClientFile, sales: shSales, revenue: shRevenue, adminClass: shAdminClass2, editClass: shEditClass, broadcast: shBroadcast, students: shStudents, student: shStudent };
+// העברת לקוחה לשיעור אחר: שיעורים עתידיים מאותו סוג, עם מקום
+function shMoveBooking({ bookingId, userId, fromClass, kind }) {
+  const s = students().find(x => x.id === userId);
+  const opts = S.classes.filter(c => c.start > now() && !c.cancelled && c.id !== fromClass && (!kind || classKind(c) === kind)).slice(0, 16);
+  return `<div class="stack">
+    <h1>🔄 העברה לשיעור אחר</h1>
+    <p class="muted small">${esc(s?.name || 'הלקוחה')} · בוחרים שיעור, והיא תקבל הודעה שהשיעור שלה הועבר.</p>
+    <div class="card" style="padding:2px 14px;margin:0">${opts.map(c => { const left = spotsLeft(c); return `<button class="list-row plain" style="width:100%;text-align:right" ${left > 0 ? `data-act="adMoveTo" data-b="${bookingId}" data-u="${userId}" data-id="${c.id}"` : 'disabled'}>
+      <span class="grow"><b>${fmtDay(c.start)} · ${fmtTime(c.start)}</b><span class="tiny muted" style="display:block">${esc(c.title)} · ${left > 0 ? `נשארו ${left} מקומות` : 'מלא'}</span></span><span class="muted">‹</span></button>`; }).join('') || '<p class="small muted" style="padding:10px 0">אין שיעורים מתאימים</p>'}</div>
+  </div>`;
+}
+window.EXTRA_SHEETS = { moveBooking: shMoveBooking, intakes: shIntakes, dirLink: shDirLink, clientFile: shClientFile, sales: shSales, revenue: shRevenue, adminClass: shAdminClass2, editClass: shEditClass, broadcast: shBroadcast, students: shStudents, student: shStudent };
 
 /* ---------- פעולות ---------- */
 const reopen = () => { renderSheet(); render(); };
@@ -1023,6 +1036,16 @@ document.addEventListener('click', e => {
         .catch(e => toast(errHe(e)));
     }
     case 'adDirCopy': { const v = el.dataset.v || ''; return (navigator.clipboard?.writeText(v) || Promise.reject()).then(() => toast('הועתק ✓'), () => toast(v)); }
+    case 'adMove': return openSheet({ type: 'moveBooking', bookingId: el.dataset.b, userId: el.dataset.u, fromClass: el.dataset.c, kind: el.dataset.k });
+    case 'adMoveTo': {
+      const c = cls(id), s = students().find(x => x.id === el.dataset.u);
+      if (!confirm(`להעביר את ${s?.name || 'הלקוחה'} ל${c.title} ב${fmtDay(c.start)} בשעה ${fmtTime(c.start)}?`)) return;
+      const uid_ = el.dataset.u;
+      return afterLive(() => API.moveBooking(el.dataset.b, id), 'הועברה ✓ היא קיבלה הודעה 🤍').then(async () => {
+        (S.clientFile ||= {})[uid_] = await API.clientFile(uid_).catch(() => S.clientFile?.[uid_]);
+        openSheet({ type: 'clientFile', id: uid_ });
+      });
+    }
     case 'adClientTab': { ui.clientTab = el.dataset.v; return render(); }
     case 'adArchive': {
       const s = students().find(x => x.id === id); if (!s) return;

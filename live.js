@@ -353,7 +353,7 @@ const API = {
       call(sb.from('profiles').select('full_name,phone,email,age,parent_name,photo_consent,photo_consent_at,terms_accepted_at,created_at').eq('id', userId).single()),
       call(sb.from('health_declarations').select('*').eq('user_id', userId).order('signed_at', { ascending: false })),
       call(sb.from('subscriptions').select('plan_id,status,day,price_ils,created_at,started_at,ends_at,cancelled_at').eq('user_id', userId).in('status', ['active', 'cancelled', 'failed']).order('created_at', { ascending: false })),
-      call(sb.from('bookings').select('id,status,created_at,cancelled_at,purchase_id,subscription_id,classes(title,starts_at,cancelled_at)').eq('user_id', userId)).catch(() => []),
+      call(sb.from('bookings').select('id,status,created_at,cancelled_at,purchase_id,subscription_id,classes(id,title,kind,starts_at,cancelled_at)').eq('user_id', userId)).catch(() => []),
     ]);
     const digits = x => String(x || '').replace(/\D/g, '').slice(-9);
     const ph = digits(prof?.phone), em = String(prof?.email || '').toLowerCase();
@@ -457,6 +457,7 @@ const API = {
   broadcast(title, body) { return call(sb.rpc('admin_broadcast', { p_title: title, p_body: body })); },
   grantCredits(userId, credits, days, note, price = 0) { return call(sb.rpc('admin_grant_credits', { p_user: userId, p_credits: credits, p_days: days, p_note: note || null, p_price: price || 0 })); },
   adjustRemaining(purchaseId, delta) { return call(sb.rpc('admin_adjust_remaining', { p_purchase: purchaseId, p_delta: delta })); },
+  moveBooking(bookingId, classId) { return call(sb.rpc('admin_move_booking', { p_booking: bookingId, p_class: classId })); },
   bookFor(userId, classId) { return call(sb.rpc('admin_book_for', { p_user: userId, p_class: classId })); },
   adminBookTrial(userId, classId, price) { return call(sb.rpc('admin_book_trial', { p_user: userId, p_class: classId, p_price: price })); },
   // זיכוי דרך תקבול (השרת בודק שזו שחר, מבצע בתקבול ורק אז רושם)
