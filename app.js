@@ -274,7 +274,7 @@ function book(c) {
   if (!p) { toast(totalCredits() > 0 ? `הכרטיסייה שלך לא מתאימה לשיעור ${classKind(c) === 'flex' ? 'גמישות' : 'ריקוד'} — בואי נבחר 💗` : 'אין לך שיעורים בכרטיסייה — בואי נרכוש 💗'); return openSheet({ type: 'shop' }); }
   const first = isFirstTimer();
   const done = () => first ? openSheet({ type: 'firstClass', id: c.id }) : null;
-  if (LIVE) return liveDo(() => API.book(c.id), first ? null : `נרשמת ל${c.title}! נתראה ${relDay(c.start)} ✨`).then(done);
+  if (LIVE) return liveDo(() => API.book(c.id), first ? null : `נרשמת ל${c.title}! נתראה ${relDay(c.start)} ✨`).then(r => { done(); if (r) askPushSoon(); });
   p.remaining--;
   S.bookings.push({ id: uid(), classId: c.id, purchaseId: p.id, status: 'booked', at: now() });
   save(); closeSheet();
@@ -478,7 +478,29 @@ if (S.user && !isOnboarded()) ui.screen = !S.user.health ? 'health' : 'terms';
 
 function go(patch) { Object.assign(ui, patch); window.scrollTo(0, 0); render(); }
 function openSheet(sheet) { ui.sheet = sheet; renderSheet(); }
-function closeSheet() { ui.sheet = null; renderSheet(); }
+function closeSheet() {
+  ui.sheet = null; renderSheet();
+  // אחרי שנרשמה לשיעור: שאלה אחת על תזכורות (רק באפליקציה באייפון, פעם אחת)
+  if (pushAskPending) { pushAskPending = false; setTimeout(() => { if (!ui.sheet) openSheet({ type: 'pushAsk' }); }, 250); }
+}
+let pushAskPending = false;
+const PUSH_ASKED = 'you-push-asked';
+function askPushSoon() {
+  if (!LIVE || typeof PLATFORM === 'undefined' || PLATFORM !== 'ios' || S.isAdmin) return;
+  if (S.prefs.remind24 || S.prefs.remind2) return;
+  try { if (localStorage.getItem(PUSH_ASKED)) return; } catch { /* */ }
+  if (ui.sheet) pushAskPending = true; else openSheet({ type: 'pushAsk' });
+}
+function shPushAsk() {
+  return `<div class="stack center">
+    <div style="font-size:48px;margin-top:8px">🔔</div>
+    <h2>רוצה תזכורת לפני השיעור?</h2>
+    <p class="muted">נשלח לך תזכורת יום לפני ושעתיים לפני, כדי שלא תפספסי 🤍</p>
+    <button class="btn block" data-act="pushYes">כן, להזכיר לי</button>
+    <button class="btn block ghost" data-act="pushNo">לא עכשיו</button>
+    <p class="tiny muted">אפשר לשנות בכל רגע בפרופיל.</p>
+  </div>`;
+}
 
 let toastTimer;
 function toast(msg) {
@@ -1158,7 +1180,7 @@ function renderSheet() {
   const opening = !$sheet.firstChild;
   if (opening) lastFocus = document.activeElement;
   const s = ui.sheet;
-  const body = ({ ...{ class: shClass, shop: shShop, checkout: shCheckout, pay: shPay, lateCancel: shLateCancel, cert: shCert, newClass: shNewClass, editProfile: shEditProfile, directions: shDirections, firstClass: shFirstClass, legal: shLegal, deleteAccount: shDeleteAccount, photo: shPhoto }, ...(window.EXTRA_SHEETS || {}) })[s.type](s);
+  const body = ({ ...{ class: shClass, shop: shShop, checkout: shCheckout, pay: shPay, lateCancel: shLateCancel, pushAsk: shPushAsk, cert: shCert, newClass: shNewClass, editProfile: shEditProfile, directions: shDirections, firstClass: shFirstClass, legal: shLegal, deleteAccount: shDeleteAccount, photo: shPhoto }, ...(window.EXTRA_SHEETS || {}) })[s.type](s);
   $sheet.innerHTML = `<div class="backdrop" data-act="close" aria-hidden="true"></div><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title" tabindex="-1"><button class="sr-only" data-act="close">סגירה</button><div class="grab" aria-hidden="true"></div>${body}</div>`;
   const sh = $sheet.querySelector('.sheet'), h = sh.querySelector('h1, h2');
   if (h) h.id = 'sheet-title';
@@ -1449,6 +1471,18 @@ document.addEventListener('click', e => {
       })();
     }
     case 'admin': if (LIVE && !S.isAdmin) return; S.admin = !S.admin; save(); return go({ tab: S.admin ? 'admin' : 'me' });
+    case 'pushYes': case 'pushNo': {
+      try { localStorage.setItem(PUSH_ASKED, '1'); } catch { /* */ }
+      if (act === 'pushNo') { closeSheet(); return toast('בסדר 🙂 אפשר להדליק תזכורות בפרופיל'); }
+      return (async () => {
+        const ok = await API.enablePush(true);
+        closeSheet();
+        if (!ok) return toast('אפשר להדליק התראות בהגדרות האייפון ← YOU ← הודעות');
+        S.prefs = { ...S.prefs, remind24: true, remind2: true }; save();
+        API.savePrefs(S.prefs).catch(() => {});
+        toast('מעולה! נזכיר לך לפני כל שיעור 🤍');
+      })();
+    }
     case 'readNotice': {   // נסגר מיד; נשמר בשרת ברקע
       const n = S.notices.find(x => x.id === id); if (n) n.read = true; save(); render();
       if (LIVE) API.readNotice(id).catch(() => {});
