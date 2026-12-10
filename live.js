@@ -184,6 +184,7 @@ const API = {
     if (settings?.whatsapp) S.whatsapp = settings.whatsapp;
     if (settings?.texts) S.texts = settings.texts;
     if (settings?.admin_notify) S.adminNotify = settings.admin_notify;
+    if (settings?.attention_dismissed) S.attDismissed = settings.attention_dismissed;
     if (typeof applyProducts === 'function') applyProducts(prods.map(p => ({ id: p.id, price: p.price_ils, credits: p.credits, days: p.valid_days })));
     // ניהול: לא מוחקים את הנתונים (כדי שהמסך לא יתרוקן), רק מרעננים ברקע
     if (S.isAdmin && typeof refreshAdminData === 'function') refreshAdminData();

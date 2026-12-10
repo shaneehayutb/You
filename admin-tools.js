@@ -154,7 +154,7 @@ function attention() {
     if (!s.health || (s.health.validUntil && s.health.validUntil < now())) { why.push('עוד לא מילאה הצהרת בריאות'); msg ||= `היי ${fn} 🤍 לפני השיעור צריך למלא הצהרת בריאות קצרה באפליקציה`; }
     else if (s.health.needsCert && !s.health.cert) { why.push('חסר אישור רפואי'); msg ||= `היי ${fn} 🤍 רק תזכורת להעלות לאפליקציה אישור רפואי לפני השיעור הבא`; }
     if (subOf(s) && s.noShowAt && s.noShowAt > now() - 30 * DAY) { why.push(`מנויה · לא הגיעה ב-${fmtDate(s.noShowAt)}`); msg ||= `היי ${fn} 🤍 התגעגעתי אלייך בשיעור! הכול בסדר?`; }
-    if (why.length) out.push({ s, why: why.join(' · '), msg });
+    if (why.length && (S.attDismissed || {})[s.id] !== why.join(' · ')) out.push({ s, why: why.join(' · '), msg });
   }
   return out;
 }
@@ -195,6 +195,7 @@ function vClients() {
       <div class="list-row">
         <button class="grow plain" data-act="adStudent" data-id="${s.id}"><b>${esc(s.name)}</b><p class="tiny muted">${esc(why)}</p></button>
         ${s.phone ? `<a class="btn sm ghost" href="${waLink(s.phone, msg)}" target="_blank" rel="noopener">וואטסאפ</a>` : ''}
+        <button class="btn sm ghost" data-act="adAttDismiss" data-id="${s.id}" aria-label="הסרה מהרשימה: ${esc(s.name)}">✕</button>
       </div>`).join('')}</div>`
       : `<div class="card muted center small">${loading ? 'טוען…' : 'הכול בסדר, אין מה לטפל בו כרגע 🤍'}</div>`}
 
@@ -1096,6 +1097,15 @@ document.addEventListener('click', e => {
     case 'adHolDel': {
       if (!confirm('למחוק את החג מהרשימה?')) return;
       return API.holidayDel(el.dataset.v).then(async () => { S.holidays = await API.holidaysLoad(); render(); toast('נמחק'); }).catch(e => toast(errHe(e)));
+    }
+    case 'adAttDismiss': {
+      const it = attention().find(x => x.s.id === id); if (!it) return;
+      const prev = S.attDismissed || {};
+      S.attDismissed = { ...prev, [id]: it.why };
+      render(); toast('הוסרה מהרשימה 🤍');
+      if (LIVE) API.saveSettings({ attention_dismissed: S.attDismissed }).catch(err => { S.attDismissed = prev; render(); toast(errHe(err)); });
+      else save();
+      return;
     }
     case 'adClientTab': { ui.clientTab = el.dataset.v; return render(); }
     case 'adArchive': {
