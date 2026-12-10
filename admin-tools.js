@@ -400,9 +400,10 @@ const NOTIFY = [
   ['purchase', 'מישהי קנתה (שיעור, כרטיסייה או מנוי חדש)'],
   ['newClient', 'לקוחה חדשה סיימה הרשמה'],
   ['attendance', 'תזכורת לסמן נוכחות (שעה אחרי שיעור)'],
+  ['weekly', 'סיכום שבועי (יום ראשון בבוקר)'],
   ['songs', 'תזכורת להעלות שירים (4 שעות אחרי שיעור)'],
 ]
-const notifyPrefs = () => ({ booked: true, cancelled: true, purchase: true, newClient: true, attendance: true, songs: false, ...(S.adminNotify || {}) });
+const notifyPrefs = () => ({ booked: true, cancelled: true, purchase: true, newClient: true, attendance: true, weekly: true, songs: false, ...(S.adminNotify || {}) });
 
 /* ---------- טפסי הרשמה מהאתר (form.html) ---------- */
 const FORM_URL = 'https://shaneehayutb.github.io/You/form.html';
@@ -555,6 +556,9 @@ function vAdminProfile() {
       <button class="btn block soft" data-act="adSaveTexts">שמירת הטקסטים</button>
       <button class="btn block ghost" data-act="adPreviewFirst">איך זה נראה אצל הלקוחה?</button>
     </div>
+
+    <div class="section-title"><h2>חגים · אין שיעורים</h2></div>
+    ${holidaysBlock()}
 
     <div class="section-title"><h2>התראות אלייך</h2></div>
     <div class="card" style="padding:4px 18px;margin:0">
@@ -805,6 +809,24 @@ function shDirLink({ id, url }) {
     <button class="btn block ghost" data-act="adDirCopy" data-v="${esc(msg)}">העתקת ההודעה</button>
   </div>`;
 }
+// חגים: שחר מוסיפה תאריך. 30 יום לפני — השיעורים באותו יום מבוטלים אוטומטית וכל הלקוחות מקבלות הודעה
+function holidaysBlock() {
+  if (!LIVE) return '<div class="card muted small" style="margin:0">בהדגמה אין רשימת חגים</div>';
+  if (!S.holidays && !S._holLoading) { S._holLoading = true; API.holidaysLoad().then(h => { S.holidays = h; render(); }).catch(() => {}).finally(() => { S._holLoading = false; }); }
+  const list = (S.holidays || []).filter(h => h.day >= new Date().toISOString().slice(0, 10));
+  const d = x => { const [y, m, dd] = x.split('-'); return `${dayNames[new Date(x + 'T12:00').getDay()]} ${+dd}.${+m}.${y.slice(2)}`; };
+  return `<div class="card" style="padding:4px 18px;margin:0">
+      ${list.map(h => `<div class="list-row"><span class="grow"><b>${esc(h.name)}</b><span class="tiny muted" style="display:block">${d(h.day)}${h.announced_at ? ' · הלקוחות כבר קיבלו הודעה' : ''}</span></span>
+        ${h.announced_at ? '' : `<button class="btn sm ghost" data-act="adHolDel" data-v="${h.day}" aria-label="מחיקת ${esc(h.name)}">מחיקה</button>`}</div>`).join('') || '<p class="small muted" style="padding:10px 0">אין חגים ברשימה</p>'}
+    </div>
+    <div class="row" style="gap:8px;margin-top:10px">
+      <label class="field grow"><span>תאריך</span><input class="input" id="hol-day" type="date"></label>
+      <label class="field grow"><span>שם החג</span><input class="input" id="hol-name" placeholder="חנוכה"></label>
+    </div>
+    <button class="btn block soft" data-act="adHolAdd">+ הוספת חג</button>
+    <p class="tiny muted" style="margin-top:6px">30 יום לפני החג, השיעורים באותו יום מתבטלים לבד, וכל הלקוחות מקבלות הודעה. חג שכבר הודיעו עליו אי אפשר למחוק.</p>`;
+}
+
 // העברת לקוחה לשיעור אחר: שיעורים עתידיים מאותו סוג, עם מקום
 function shMoveBooking({ bookingId, userId, fromClass, kind }) {
   const s = students().find(x => x.id === userId);
@@ -1045,6 +1067,18 @@ document.addEventListener('click', e => {
         (S.clientFile ||= {})[uid_] = await API.clientFile(uid_).catch(() => S.clientFile?.[uid_]);
         openSheet({ type: 'clientFile', id: uid_ });
       });
+    }
+    case 'adHolAdd': {
+      const day = document.getElementById('hol-day')?.value, name = (document.getElementById('hol-name')?.value || '').trim();
+      if (!day) return toast('בחרי תאריך');
+      if (name.length < 2) return toast('מה שם החג?');
+      if (day < new Date().toISOString().slice(0, 10)) return toast('התאריך כבר עבר');
+      return API.holidayAdd(day, name).then(async () => { S.holidays = await API.holidaysLoad(); render(); toast('החג נוסף 🤍'); })
+        .catch(e => toast(String(e?.message || '').includes('duplicate') ? 'כבר יש חג בתאריך הזה' : errHe(e)));
+    }
+    case 'adHolDel': {
+      if (!confirm('למחוק את החג מהרשימה?')) return;
+      return API.holidayDel(el.dataset.v).then(async () => { S.holidays = await API.holidaysLoad(); render(); toast('נמחק'); }).catch(e => toast(errHe(e)));
     }
     case 'adClientTab': { ui.clientTab = el.dataset.v; return render(); }
     case 'adArchive': {

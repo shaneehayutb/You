@@ -458,6 +458,9 @@ const API = {
   grantCredits(userId, credits, days, note, price = 0) { return call(sb.rpc('admin_grant_credits', { p_user: userId, p_credits: credits, p_days: days, p_note: note || null, p_price: price || 0 })); },
   adjustRemaining(purchaseId, delta) { return call(sb.rpc('admin_adjust_remaining', { p_purchase: purchaseId, p_delta: delta })); },
   moveBooking(bookingId, classId) { return call(sb.rpc('admin_move_booking', { p_booking: bookingId, p_class: classId })); },
+  holidaysLoad() { return call(sb.from('holidays').select('*').order('day')); },
+  holidayAdd(day, name) { return call(sb.from('holidays').insert({ day, name })); },
+  holidayDel(day) { return call(sb.from('holidays').delete().eq('day', day).is('announced_at', null)); },
   bookFor(userId, classId) { return call(sb.rpc('admin_book_for', { p_user: userId, p_class: classId })); },
   adminBookTrial(userId, classId, price) { return call(sb.rpc('admin_book_trial', { p_user: userId, p_class: classId, p_price: price })); },
   // זיכוי דרך תקבול (השרת בודק שזו שחר, מבצע בתקבול ורק אז רושם)
