@@ -349,17 +349,17 @@ const API = {
   },
   // תיק לקוחה (שחר): כל ההצהרות, התקנון, הצילומים, המנויים וטופס מהאתר
   async clientFile(userId) {
-    const [prof, hs, subs, books] = await Promise.all([
+    const [prof, hs, subs, books, allForms, docs] = await Promise.all([
       call(sb.from('profiles').select('full_name,phone,email,age,parent_name,photo_consent,photo_consent_at,terms_accepted_at,created_at').eq('id', userId).single()),
       call(sb.from('health_declarations').select('*').eq('user_id', userId).order('signed_at', { ascending: false })),
       call(sb.from('subscriptions').select('plan_id,status,day,price_ils,created_at,started_at,ends_at,cancelled_at').eq('user_id', userId).in('status', ['active', 'cancelled', 'failed']).order('created_at', { ascending: false })),
       call(sb.from('bookings').select('id,status,created_at,cancelled_at,purchase_id,subscription_id,classes(id,title,kind,starts_at,cancelled_at)').eq('user_id', userId)).catch(() => []),
+      call(sb.from('intake_forms').select('*').order('created_at', { ascending: false }).limit(300)).catch(() => []),
+      this.clientDocs(userId).catch(() => []),
     ]);
     const digits = x => String(x || '').replace(/\D/g, '').slice(-9);
     const ph = digits(prof?.phone), em = String(prof?.email || '').toLowerCase();
-    const forms = (ph || em) ? (await call(sb.from('intake_forms').select('*').order('created_at', { ascending: false }).limit(300)))
-      .filter(f => (ph && digits(f.phone) === ph) || (em && String(f.email || '').toLowerCase() === em)) : [];
-    const docs = await this.clientDocs(userId).catch(() => []);
+    const forms = (ph || em) ? allForms.filter(f => (ph && digits(f.phone) === ph) || (em && String(f.email || '').toLowerCase() === em)) : [];
     return { prof, hs, subs, forms, docs, books: books.filter(b => b.classes).sort((x, y) => Date.parse(x.classes.starts_at) - Date.parse(y.classes.starts_at)) };
   },
   // מסמכים רפואיים בתיקייה הפרטית של הלקוחה (שחר בלבד)
@@ -391,6 +391,18 @@ const API = {
     const first = songs[0];
     return call(sb.from('classes').update({ songs, song_title: first?.title || null, song_artist: first?.artist || null, song_url: first?.url || null }).eq('id', classId));
   },
+  /** רשימת רשומות מיידית מהנתונים שכבר נטענו (בלי שרת). null אם אין נתונים */
+  localRoster(classId) {
+    const d = S.adminData; if (!d?.bookings) return null;
+    const c = S.classes.find(x => x.id === classId); if (!c) return null;
+    const rows = d.bookings.filter(b => b.class_id === classId && ['booked', 'attended', 'no_show'].includes(b.status));
+    return rows.map(r => {
+      const st = d.students.find(x => x.id === r.user_id), h = (d.health || []).find(x => x.user_id === r.user_id);
+      const first = !d.bookings.some(b => b.user_id === r.user_id && b.classes && Date.parse(b.classes.starts_at) < c.start);
+      return { id: r.id, status: r.status, user_id: r.user_id, first, name: st?.name || '—', phone: st?.phone, photo: st?.photo || null,
+        health: h ? { dance: h.dance, details: h.details || '', needsCert: h.needs_cert, cert: h.cert_path ? {} : null, validUntil: Date.parse(h.valid_until) } : null };
+    });
+  },
   async classRoster(classId) {
     const rows = await call(sb.from('bookings').select('id,status,user_id').eq('class_id', classId).in('status', ['booked', 'attended', 'no_show']));
     if (!rows.length) return [];
@@ -419,7 +431,7 @@ const API = {
       call(sb.from('profiles').select('*').eq('is_admin', false).not('id', 'in', `(${HIDDEN_CLIENTS.join(',')})`)),
       call(sb.from('purchases').select('*')),
       call(sb.from('health_declarations').select('user_id,dance,details,needs_cert,cert_path,valid_until,signed_at').order('signed_at', { ascending: false })),
-      call(sb.from('bookings').select('user_id,status,created_at,classes(starts_at)').in('status', ['attended', 'booked', 'no_show'])),
+      call(sb.from('bookings').select('id,class_id,user_id,status,created_at,classes(starts_at)').in('status', ['attended', 'booked', 'no_show', 'late_cancel'])),
       call(sb.from('products').select('id,name')),
       call(sb.from('classes').select('starts_at,duration_min,cancelled_at').gte('starts_at', yearAgo)),
       call(sb.from('payment_orders').select('purchase_id,tx_number,paid_at').eq('status', 'paid')),
@@ -432,7 +444,7 @@ const API = {
       refunded: +p.refunded_ils || 0, refundedAt: ts(p.refunded_at), takbull: !!p.takbull_ref && !/^(MANUAL|TEST)-/.test(p.takbull_ref), tx: txOf[p.id] || '' }));
     const students = profs.map(p => {
       const h = hs.find(x => x.user_id === p.id);
-      const past = books.filter(b => b.user_id === p.id && b.classes && ts(b.classes.starts_at) < Date.now());
+      const past = books.filter(b => b.user_id === p.id && b.status !== 'late_cancel' && b.classes && ts(b.classes.starts_at) < Date.now());
       const mine = past.filter(b => b.status !== 'no_show');
       const lastPast = past.sort((x, y) => ts(y.classes.starts_at) - ts(x.classes.starts_at))[0];
       return {
@@ -448,7 +460,7 @@ const API = {
     });
     const classes = cls.map(c => ({ start: ts(c.starts_at), dur: c.duration_min, cancelled: !!c.cancelled_at }));
     const nameOf = id => profs.find(p => p.id === id)?.full_name || '—';
-    return { students, purchases, classes, subs: subs.map(x => ({ ...x, name: nameOf(x.user_id) })) };
+    return { students, purchases, classes, subs: subs.map(x => ({ ...x, name: nameOf(x.user_id) })), bookings: books, health: hs };
   },
   markAttendance(bookingId, attended) { return call(sb.rpc('admin_mark_attendance', { p_booking: bookingId, p_attended: attended })); },
   updateClass(classId, { title, note, start, cap, all }) {

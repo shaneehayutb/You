@@ -948,13 +948,13 @@ document.addEventListener('click', e => {
       const c = cls(id), title = val('sg-title'), artist = val('sg-artist');
       if (!title) return toast('מה שם השיר?');
       const songs = [...(c.songs || []), { title, artist, url: val('sg-url') || spotifySearch(title, artist) }];
-      if (LIVE) return liveDo(() => API.saveSongs(id, songs), 'השיר נוסף 🎶', false).then(() => openSheet({ ...ui.sheet }));
+      if (LIVE) return liveDo(() => API.saveSongs(id, songs), 'השיר נוסף 🎶', false, () => { const cc = cls(id); if (cc) cc.songs = songs; }).then(() => openSheet({ ...ui.sheet }));
       c.songs = songs; save(); reopen();
       return toast('השיר נוסף 🎶');
     }
     case 'adSongDel': {
       const c = cls(id), songs = (c.songs || []).filter((_, i) => i !== +el.dataset.i);
-      if (LIVE) return liveDo(() => API.saveSongs(id, songs), 'השיר הוסר', false).then(() => openSheet({ ...ui.sheet }));
+      if (LIVE) return liveDo(() => API.saveSongs(id, songs), 'השיר הוסר', false, () => { const cc = cls(id); if (cc) cc.songs = songs; }).then(() => openSheet({ ...ui.sheet }));
       c.songs = songs; save(); return reopen();
     }
 
@@ -1047,7 +1047,7 @@ document.addEventListener('click', e => {
       const s = students().find(x => x.id === uidSel);
       if (!confirm(`לרשום את ${s ? s.name : 'הלקוחה'} לשיעור? יורד לה שיעור מהכרטיסייה`)) return;
       if (LIVE) return (async () => {
-        const refresh = async () => { S.adminData = await API.adminLoad(); ui.sheet.roster = await API.classRoster(id); renderSheet(); };
+        const refresh = async () => { API.classRoster(id).then(r => { if (ui.sheet?.id === id) { ui.sheet.roster = r; renderSheet(); } }).catch(() => {}); refreshAdminData(); };
         try { await API.bookFor(uidSel, id); await refresh(); return toast('נרשמה לשיעור 🤍'); }
         catch (e) {
           const m = String(e?.message || '');

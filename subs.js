@@ -94,7 +94,11 @@
   async function act(liveFn, previewFn, okMsg) {
     try {
       if (PREVIEW) { previewFn(); previewSync(); }
-      else { await liveFn(); await API.sync(); }
+      else {
+        await liveFn();
+        try { previewFn(); } catch { /* עדכון מקומי מיידי — הנתונים המלאים מתרעננים ברקע */ }
+        API.sync().then(() => { render(); if (ui.sheet) renderSheet(); }).catch(() => {});
+      }
       render();
       if (okMsg) toast(okMsg);
       return true;

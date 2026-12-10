@@ -126,17 +126,19 @@ function save() {
 /** פעולה מול השרת: מריצים, טוענים מחדש, מציגים. שגיאות מתורגמות לעברית */
 let busy = false;
 let submitting = false;   // הצהרה / תקנון בשליחה — מונע שליחה כפולה
-async function liveDo(fn, okMsg, close = true) {
+// פעולה מול השרת: מאשרות מיד (אחרי שהשרת קיבל), מעדכנות את המסך מקומית (after), ומרעננות את כל הנתונים ברקע
+async function liveDo(fn, okMsg, close = true, after = null) {
   if (busy) return; busy = true;
-  try {
-    const r = await fn();
-    await API.sync();
-    if (close) closeSheet();
-    render();
-    if (okMsg) toast(typeof okMsg === 'function' ? okMsg(r) : okMsg);
-    return r;
-  } catch (e) { toast(errHe(e)); }
-  finally { busy = false; }
+  let r;
+  try { r = await fn(); }
+  catch (e) { busy = false; toast(errHe(e)); return; }
+  busy = false;
+  try { if (after) after(r); } catch { /* */ }
+  if (close) closeSheet();
+  render();
+  if (okMsg) toast(typeof okMsg === 'function' ? okMsg(r) : okMsg);
+  API.sync().then(() => { render(); if (ui.sheet) renderSheet(); }).catch(() => {});
+  return r;
 }
 function fresh() {
   const st = {
@@ -274,7 +276,9 @@ function book(c) {
   if (!p) { toast(totalCredits() > 0 ? `הכרטיסייה שלך לא מתאימה לשיעור ${classKind(c) === 'flex' ? 'גמישות' : 'ריקוד'} — בואי נבחר 💗` : 'אין לך שיעורים בכרטיסייה — בואי נרכוש 💗'); return openSheet({ type: 'shop' }); }
   const first = isFirstTimer();
   const done = () => first ? openSheet({ type: 'firstClass', id: c.id }) : null;
-  if (LIVE) return liveDo(() => API.book(c.id), first ? null : `נרשמת ל${c.title}! נתראה ${relDay(c.start)} ✨`).then(r => { done(); if (r) askPushSoon(); });
+  if (LIVE) return liveDo(() => API.book(c.id), first ? null : `נרשמת ל${c.title}! נתראה ${relDay(c.start)} ✨`, true,
+    r => { S.bookings.push({ id: r, classId: c.id, purchaseId: p.id, status: 'booked', at: now() }); p.remaining--; })
+    .then(r => { if (!r) return; done(); askPushSoon(); });
   p.remaining--;
   S.bookings.push({ id: uid(), classId: c.id, purchaseId: p.id, status: 'booked', at: now() });
   save(); closeSheet();
@@ -335,7 +339,8 @@ function cancelBooking(b, confirmed = false) {
   const c = cls(b.classId);
   if (LIVE) {
     if (hoursUntil(c.start) < CONFIG.cancelHours && !confirmed) return openSheet({ type: 'lateCancel', bookingId: b.id });
-    return liveDo(() => API.cancel(b.id), r => r === 'refunded' ? 'ההרשמה בוטלה. השיעור חזר לכרטיסייה שלך 🤍' : 'ההרשמה בוטלה. הפעם השיעור נספר מהכרטיסייה');
+    return liveDo(() => API.cancel(b.id), r => r === 'refunded' ? 'ההרשמה בוטלה. השיעור חזר לכרטיסייה שלך 🤍' : 'ההרשמה בוטלה. הפעם השיעור נספר מהכרטיסייה', true,
+      r => { b.status = r === 'refunded' ? 'cancelled' : 'late_cancel'; const pu = r === 'refunded' && S.purchases.find(x => x.id === b.purchaseId); if (pu) pu.remaining++; });
   }
   if (hoursUntil(c.start) >= CONFIG.cancelHours) {
     b.status = 'cancelled'; refund(b);
@@ -376,7 +381,7 @@ async function removeVideo(bookingId) {
 
 /* ----- admin ----- */
 function adminCancelClass(c, quiet = false) {
-  if (LIVE) return liveDo(() => API.adminCancelClass(c.id), n => `השיעור בוטל · ${n} רשומות קיבלו הודעה והשיעור חזר להן לכרטיסייה`);
+  if (LIVE) return liveDo(() => API.adminCancelClass(c.id), n => `השיעור בוטל · ${n} רשומות קיבלו הודעה`, true, () => { c.cancelled = true; });
   c.cancelled = true;
   let n = 0;
   for (const b of S.bookings.filter(b => b.classId === c.id && b.status === 'booked')) {
@@ -1501,7 +1506,7 @@ document.addEventListener('click', e => {
       if (!isHebrewName(name)) return toast('נא לכתוב שם מלא בעברית');
       if (phone && !validPhone(phone)) return toast('נראה שחסר משהו במספר הטלפון');
       if (email && !validEmail(email)) return toast('כתובת האימייל לא נראית תקינה');
-      if (LIVE) return liveDo(() => API.saveProfile({ full_name: name, phone: phone || null, email: email || null }), 'הפרטים עודכנו ✨');
+      if (LIVE) return liveDo(() => API.saveProfile({ full_name: name, phone: phone || null, email: email || null }), 'הפרטים עודכנו ✨', true, () => Object.assign(S.user, { name, phone, email }));
       Object.assign(S.user, { name, phone, email }); save(); closeSheet(); render();
       return toast('הפרטים עודכנו ✨');
     }
@@ -1646,7 +1651,12 @@ document.addEventListener('click', e => {
     }
     // falls through
     case 'adminClass':
-      if (LIVE) return API.classRoster(id).then(roster => openSheet({ type: 'adminClass', id, roster })).catch(e => toast(errHe(e)));
+      if (LIVE) {
+        const quick = API.localRoster(id);
+        const fresh = () => API.classRoster(id).then(roster => { if (ui.sheet?.type === 'adminClass' && ui.sheet.id === id) { ui.sheet.roster = roster; renderSheet(); } else if (!quick) openSheet({ type: 'adminClass', id, roster }); });
+        if (quick) { openSheet({ type: 'adminClass', id, roster: quick }); fresh().catch(() => {}); return; }
+        return fresh().catch(e => toast(errHe(e)));
+      }
       return openSheet({ type: 'adminClass', id });
     case 'adminCancel':
       if (confirm('לבטל את השיעור? כל הרשומות יקבלו הודעה שהשיעור בוטל, והשיעור יחזור להן לכרטיסייה.')) adminCancelClass(cls(id));
