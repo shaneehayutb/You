@@ -243,7 +243,7 @@ function shAdminClass2({ id }) {
       const inIds = new Set(roster.map(r => r.id));
       const opts = students().filter(x => !x.blocked && !inIds.has(x.id)).sort((a, b) => a.name.localeCompare(b.name, 'he'));
       return opts.length ? `<details class="card" style="margin:0;padding:10px 14px"><summary class="small"><b>+ רישום לקוחה לשיעור</b></summary>
-        <p class="tiny muted" style="margin:6px 0">יורד לה שיעור מהכרטיסייה${c.start > now() ? ', והיא מקבלת הודעה' : ''}. ${classKind(c) === 'flex' ? 'אם אין לה שיעור לגמישות, אפשר לרשום אותה כשיעור ניסיון גמישות (פעם אחת).' : 'אם אין לה שיעורים, קודם מוסיפים ידנית בכרטיס שלה.'}</p>
+        <p class="tiny muted" style="margin:6px 0">יורד לה שיעור מהכרטיסייה${c.start > now() ? ', והיא מקבלת הודעה' : ''}. ${classKind(c) === 'flex' ? 'אם אין לה שיעור לגמישות: בפעם הראשונה נרשמת כשיעור ניסיון, ואחר כך אפשר לרשום מה ששילמה לך.' : 'אם אין לה שיעורים, אפשר לרשום מה ששילמה לך (ביט או מזומן) והיא נרשמת באותה לחיצה.'}</p>
         <select class="input" id="bf-user"><option value="">בחירת לקוחה</option>${opts.map(x => {
           const left = x.purchases.filter(p => p.remaining > 0 && p.expiresAt > c.start).reduce((t, p) => t + p.remaining, 0);
           return `<option value="${x.id}">${esc(x.name)} · ${left ? `${left} בכרטיסייה` : 'אין שיעורים'}</option>`; }).join('')}</select>
@@ -1052,12 +1052,22 @@ document.addEventListener('click', e => {
         try { await API.bookFor(uidSel, id); await refresh(); return toast('נרשמה לשיעור 🤍'); }
         catch (e) {
           const m = String(e?.message || '');
-          // אין לה שיעור לגמישות → פעם ראשונה נרשמת כשיעור ניסיון גמישות
-          if (!m.includes('client_no_credits') || classKind(cls(id) || {}) !== 'flex') return toast(errHe(e));
-          const v = prompt(`ל${s ? s.name : 'לקוחה'} אין שיעור לגמישות.\nלרשום אותה כשיעור ניסיון גמישות? (פעם אחת לכל לקוחה)\n\nכמה שילמה? (₪)`, String(product('trial_flex')?.price ?? 60));
-          if (v == null) return;
-          try { await API.adminBookTrial(uidSel, id, Math.max(0, Math.round(+String(v).replace(/[^\d.]/g, '') || 0))); await refresh(); return toast('נרשמה לשיעור ניסיון גמישות 🤍'); }
-          catch (e2) { return toast(String(e2?.message || '').includes('client_trial_used') ? 'היא כבר עשתה שיעור ניסיון גמישות. כדי להמשיך היא צריכה מנוי' : errHe(e2)); }
+          if (!m.includes('client_no_credits')) return toast(errHe(e));
+          const nm = s ? s.name : 'לקוחה', money = v => Math.max(0, Math.round(+String(v).replace(/[^\d.]/g, '') || 0));
+          // גמישות, פעם ראשונה → שיעור ניסיון גמישות
+          if (classKind(cls(id) || {}) === 'flex') {
+            const v = prompt(`ל${nm} אין שיעור לגמישות.\nלרשום אותה כשיעור ניסיון גמישות? (פעם אחת לכל לקוחה)\n\nכמה שילמה? (₪)`, String(product('trial_flex')?.price ?? 60));
+            if (v == null) return;
+            try { await API.adminBookTrial(uidSel, id, money(v)); await refresh(); return toast('נרשמה לשיעור ניסיון גמישות 🤍'); }
+            catch (e2) { if (!String(e2?.message || '').includes('client_trial_used')) return toast(errHe(e2)); }
+          }
+          // שילמה לשחר (ביט / מזומן) → מוסיפים שיעור אחד ונרשמת, בלחיצה אחת
+          const v2 = prompt(`ל${nm} אין שיעור${classKind(cls(id) || {}) === 'flex' ? ' (וכבר עשתה שיעור ניסיון)' : ''}.\nשילמה לך בביט או במזומן? מוסיפים לה שיעור אחד ורושמים אותה.\n\nכמה שילמה? (₪)`, String(product('single')?.price ?? 75));
+          if (v2 == null) return;
+          try { await API.grantCredits(uidSel, 1, 30, 'שילמה לשחר ונרשמה', money(v2)); }
+          catch (e3) { return toast(errHe(e3)); }
+          try { await API.bookFor(uidSel, id); await refresh(); return toast('נוסף שיעור ונרשמה 🤍'); }
+          catch (e4) { await refresh(); return toast(`השיעור נוסף לה, אבל ההרשמה לא עברה: ${errHe(e4)}`); }
         }
       })();
       return toast('בהדגמה: נרשמה לשיעור 🤍');
