@@ -899,6 +899,7 @@ function noticesBlock(inAdmin = false) {
   return (inAdmin && list.length > 1 ? `<div class="row between" style="margin-top:6px"><span class="small muted">${list.length} עדכונים חדשים</span><button class="link small" data-act="readAllNotices">סגירת הכול</button></div>` : '') + list.map(n => `<div class="card notice fade-in">
     <div class="row between"><b>${esc(n.title)}</b><button class="link tiny" data-act="readNotice" data-id="${n.id}">סגירה</button></div>
     <p class="small" style="margin-top:4px">${esc(n.text)}</p>
+    ${inAdmin && n.classId && cls(n.classId) ? `<button class="btn sm" style="margin-top:8px" data-act="noticeClass" data-id="${n.classId}" data-n="${n.id}">${/נוכחות|מי הגיעה/.test(n.title + n.text) ? 'לסימון נוכחות ‹' : 'לשיעור ‹'}</button>` : ''}
   </div>`).join('');
 }
 
@@ -1638,6 +1639,12 @@ document.addEventListener('click', e => {
     }
 
     /* admin */
+    case 'noticeClass': {   // מהתראה בניהול ישר לשיעור
+      const n = S.notices.find(x => x.id === el.dataset.n);
+      if (n && /נוכחות|מי הגיעה/.test(n.title + n.text)) { n.read = true; save(); if (LIVE) API.readNotice(n.id).catch(() => {}); }
+      render();
+    }
+    // falls through
     case 'adminClass':
       if (LIVE) return API.classRoster(id).then(roster => openSheet({ type: 'adminClass', id, roster })).catch(e => toast(errHe(e)));
       return openSheet({ type: 'adminClass', id });

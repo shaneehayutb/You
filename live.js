@@ -177,7 +177,7 @@ const API = {
     }));
     // "attended" בשרת = "booked" באפליקציה (היא הייתה בשיעור)
     S.bookings = books.map(b => ({ id: b.id, classId: b.class_id, purchaseId: b.purchase_id, subId: b.subscription_id || null, status: b.status === 'attended' ? 'booked' : b.status, at: ts(b.created_at), video: vm[b.id] || null }));
-    S.notices = notes.map(n => ({ id: n.id, title: n.title, text: n.body, read: !!n.read_at }));
+    S.notices = notes.map(n => ({ id: n.id, title: n.title, text: n.body, read: !!n.read_at, classId: n.class_id || null }));
     if (settings?.directions) S.directions = settings.directions;
     if (settings?.studio_rate != null) S.studioRate = settings.studio_rate;
     if (Array.isArray(settings?.fixed_expenses)) S.fixedExpenses = settings.fixed_expenses;

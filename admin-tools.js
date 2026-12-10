@@ -161,7 +161,7 @@ function attention() {
 
 /* ---------- לשונית "לקוחות" ---------- */
 function adminEnsureLoaded() {
-  if (LIVE && !S.adminData) refreshAdminData();
+  if (LIVE && !S.adminData && !(S._adminErrAt && Date.now() - S._adminErrAt < 15e3)) refreshAdminData();
 }
 
 function vClients() {
@@ -409,8 +409,11 @@ const notifyPrefs = () => ({ booked: true, cancelled: true, purchase: true, newC
 const FORM_URL = 'https://shaneehayutb.github.io/You/form.html';
 function intakesEnsureLoaded(force) {
   if (!LIVE || S._intakesLoading || (S.intakes && !force)) return;
+  if (!force && S._intakesErrAt && Date.now() - S._intakesErrAt < 15e3) return;
   S._intakesLoading = true;
-  API.intakesLoad().then(r => { S.intakes = r; }).catch(() => {}).finally(() => { S._intakesLoading = false; render(); if (ui.sheet?.type === 'intakes') renderSheet(); });
+  API.intakesLoad().then(r => { S.intakes = r; render(); if (ui.sheet?.type === 'intakes') renderSheet(); })
+    .catch(() => { S._intakesErrAt = Date.now(); })
+    .finally(() => { S._intakesLoading = false; });
 }
 const HEALTH_SHORT = ['מחלת לב / לחץ דם', 'כאב בחזה במנוחה', 'כאב בחזה ביום-יום', 'כאב בחזה במאמץ', 'סחרחורת', 'איבוד הכרה', 'אסתמה: תרופות', 'אסתמה: קוצר נשימה', 'משפחה: מחלת לב', 'משפחה: מוות פתאומי', 'פעילות רק בהשגחה', 'מחלה כרונית', 'הריון בסיכון'];
 const DANCE_SHORT = { joints: 'כאב/פציעה במפרקים', surgery: 'ניתוח ב-6 חודשים', pregnant: 'הריון / אחרי לידה' };
@@ -460,9 +463,11 @@ function shIntakes({ id }) {
 /* ---------- רשימת משימות (במסך הניהול) ---------- */
 function tasksEnsureLoaded() {
   if (!LIVE) { S.tasks = S.tasks || []; return; }
-  if (!S.tasks && !S._tasksLoading) {
+  if (!S.tasks && !S._tasksLoading && !(S._tasksErrAt && Date.now() - S._tasksErrAt < 15e3)) {
     S._tasksLoading = true;
-    API.tasksLoad().then(t => { S.tasks = t; }).catch(e => toast(errHe(e))).finally(() => { S._tasksLoading = false; render(); });
+    API.tasksLoad().then(t => { S.tasks = t; render(); })
+      .catch(() => { S._tasksErrAt = Date.now(); })   // בלי לולאה: ניסיון חוזר רק אחרי 15 שניות
+      .finally(() => { S._tasksLoading = false; });
   }
 }
 function tasksBlock() {
@@ -812,7 +817,7 @@ function shDirLink({ id, url }) {
 // חגים: שחר מוסיפה תאריך. 30 יום לפני — השיעורים באותו יום מבוטלים אוטומטית וכל הלקוחות מקבלות הודעה
 function holidaysBlock() {
   if (!LIVE) return '<div class="card muted small" style="margin:0">בהדגמה אין רשימת חגים</div>';
-  if (!S.holidays && !S._holLoading) { S._holLoading = true; API.holidaysLoad().then(h => { S.holidays = h; render(); }).catch(() => {}).finally(() => { S._holLoading = false; }); }
+  if (!S.holidays && !S._holLoading && !(S._holErrAt && Date.now() - S._holErrAt < 15e3)) { S._holLoading = true; API.holidaysLoad().then(h => { S.holidays = h; render(); }).catch(() => { S._holErrAt = Date.now(); }).finally(() => { S._holLoading = false; }); }
   const list = (S.holidays || []).filter(h => h.day >= new Date().toISOString().slice(0, 10));
   const d = x => { const [y, m, dd] = x.split('-'); return `${dayNames[new Date(x + 'T12:00').getDay()]} ${+dd}.${+m}.${y.slice(2)}`; };
   return `<div class="card" style="padding:4px 18px;margin:0">
@@ -862,7 +867,11 @@ function refreshAdminData() {
     // לא מרעננים חלון פתוח בזמן שמקלידים בו
     const a = document.activeElement;
     if (ui.sheet && !(a && /INPUT|TEXTAREA|SELECT/.test(a.tagName) && a.closest('.sheet'))) renderSheet();
-  }).catch(e => toast(errHe(e))).finally(() => { S._adminLoading = false; });
+  }).catch(e => {
+    // בלי אינטרנט / תקלה: הודעה אחת, וניסיון חוזר רק אחרי 15 שניות (לא לולאה)
+    if (!S._adminErrAt || Date.now() - S._adminErrAt > 15e3) toast(errHe(e));
+    S._adminErrAt = Date.now();
+  }).finally(() => { S._adminLoading = false; });
   return S._adminLoadP;
 }
 
@@ -905,7 +914,15 @@ document.addEventListener('click', e => {
 
     case 'adAttend': {
       const v = el.dataset.v === '1', b = el.dataset.b;
-      if (LIVE) return API.markAttendance(b, v).then(() => API.classRoster(id)).then(r => { ui.sheet.roster = r; renderSheet(); }).catch(err => toast(errHe(err)));
+      const who = rosterFor(cls(id)).find(x => String(x.bookingId) === String(b));   // אותו מבנה כמו ברשימה שעל המסך
+      // סימון "לא הגיעה" — שאלה אם לשלוח לה וואטסאפ
+      const askWa = () => {
+        if (v || !who?.phone || who.attended === false) return;
+        if (confirm(`לשלוח ל${who.name} הודעה בוואטסאפ?`)) {
+          window.open(waLink(who.phone, `היי ${firstName(who.name)} 🤍 התגעגעתי אלייך היום בשיעור! הכול בסדר?`), '_blank');
+        }
+      };
+      if (LIVE) return API.markAttendance(b, v).then(() => API.classRoster(id)).then(r => { ui.sheet.roster = r; renderSheet(); askWa(); }).catch(err => toast(errHe(err)));
       S.att = S.att || {}; S.att[id] = S.att[id] || {};
       S.att[id][b] = S.att[id][b] === v ? null : v;
       save(); return renderSheet();
