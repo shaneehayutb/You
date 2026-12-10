@@ -922,7 +922,7 @@ document.addEventListener('click', e => {
           window.open(waLink(who.phone, `היי ${firstName(who.name)} 🤍 התגעגעתי אלייך היום בשיעור! הכול בסדר?`), '_blank');
         }
       };
-      if (LIVE) return API.markAttendance(b, v).then(() => API.classRoster(id)).then(r => { ui.sheet.roster = r; renderSheet(); askWa(); }).catch(err => toast(errHe(err)));
+      if (LIVE) return API.markAttendance(b, v).then(() => API.classRoster(id)).then(r => { ui.sheet.roster = r; renderSheet(); askWa(); refreshAdminData(); }).catch(err => toast(errHe(err)));
       S.att = S.att || {}; S.att[id] = S.att[id] || {};
       S.att[id][b] = S.att[id][b] === v ? null : v;
       save(); return renderSheet();
@@ -938,7 +938,7 @@ document.addEventListener('click', e => {
     case 'adAttendAll': {
       const rows = rosterFor(cls(id)).filter(r => r.attended !== true);
       if (LIVE) return Promise.all(rows.map(r => API.markAttendance(r.bookingId, true))).then(() => API.classRoster(id))
-        .then(r => { ui.sheet.roster = r; renderSheet(); toast('סומן: כולן הגיעו ✓'); }).catch(err => toast(errHe(err)));
+        .then(r => { ui.sheet.roster = r; renderSheet(); toast('סומן: כולן הגיעו ✓'); refreshAdminData(); }).catch(err => toast(errHe(err)));
       S.att = S.att || {}; S.att[id] = S.att[id] || {};
       for (const r of rows) S.att[id][r.bookingId] = true;
       save(); renderSheet(); return toast('סומן: כולן הגיעו ✓');
