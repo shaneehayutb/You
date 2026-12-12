@@ -1121,7 +1121,18 @@ function shDeleteAccount() {
 
 function vAdmin() {
   // שיעור שבוטל לא מוצג ברשימה (רק מבלגן). ההרשמות שלו כבר חזרו לכרטיסיות והלקוחות קיבלו הודעה
-  const upcoming = S.classes.filter(c => c.start > now() - 7 * D && !c.cancelled).slice(0, 14);
+  // שיעורים קודמים (7 הימים האחרונים) — למעלה, ואחריהם השיעורים הקרובים
+  const prevCls = S.classes.filter(c => c.start <= now() && c.start > now() - 7 * D && !c.cancelled);
+  const upcoming = S.classes.filter(c => c.start > now() && !c.cancelled).slice(0, 10);
+  const clsCard = c => {
+      const taken = c.cap - spotsLeft(c);
+      const past = c.start < now();
+      return `<div class="card ${c.cancelled ? 'cancelled' : ''} class-item" data-act="adminClass" data-id="${c.id}" role="button">
+        <div class="time-pill">${fmtTime(c.start)}<small>${fmtDate(c.start)}</small></div>
+        <div class="info"><div class="title">${esc(c.title)}</div>
+          <div class="small muted">${c.cancelled ? 'בוטל' : past ? `${taken} ${taken === 1 ? 'רשומה' : 'רשומות'}` : `${taken}/${c.cap} רשומות · ${c.cap - taken > 0 ? `נשארו ${c.cap - taken} מקומות` : '<b>מלא</b>'}`}${past && !c.cancelled && c.songs?.length ? ` · 🎵 ${c.songs.length} ${c.songs.length === 1 ? 'שיר' : 'שירים'}` : ''}</div></div>
+      </div>`;
+  };
   const weekCls = S.classes.filter(c => c.start > now() && c.start < now() + 7 * D && !c.cancelled);
   if (typeof adminEnsureLoaded === 'function') adminEnsureLoaded();
   return `${header('ניהול')}
@@ -1134,16 +1145,11 @@ function vAdmin() {
 
     ${typeof tasksBlock === 'function' ? tasksBlock() : ''}
 
+    ${prevCls.length ? `<div class="section-title"><h2>שיעורים קודמים</h2></div>
+    ${prevCls.map(clsCard).join('')}` : ''}
+
     <div class="section-title"><h2>שיעורים קרובים</h2><a href="#" data-act="newClass">+ שיעור חדש</a></div>
-    ${upcoming.map(c => {
-      const taken = c.cap - spotsLeft(c);
-      const past = c.start < now();
-      return `<div class="card ${c.cancelled ? 'cancelled' : ''} class-item" data-act="adminClass" data-id="${c.id}" role="button">
-        <div class="time-pill">${fmtTime(c.start)}<small>${fmtDate(c.start)}</small></div>
-        <div class="info"><div class="title">${esc(c.title)}</div>
-          <div class="small muted">${c.cancelled ? 'בוטל' : `${taken}/${c.cap} רשומות · ${c.cap - taken > 0 ? `נשארו ${c.cap - taken} מקומות` : '<b>מלא</b>'}`}${past && !c.cancelled ? (c.songs?.length ? ` · 🎵 ${c.songs.length} ${c.songs.length === 1 ? 'שיר' : 'שירים'}` : ' · <b style="color:var(--rose-deep)">חסרים שירים</b>') : ''}</div></div>
-      </div>`;
-    }).join('') || '<div class="card muted center small">אין שיעורים קרובים</div>'}
+    ${upcoming.map(clsCard).join('') || '<div class="card muted center small">אין שיעורים קרובים</div>'}
 
     <div class="section-title"><h2>המערכת הקבועה</h2></div>
     <div class="card" style="padding:4px 18px">
