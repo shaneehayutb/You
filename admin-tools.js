@@ -328,6 +328,15 @@ function shStudent({ id }) {
   const h = s.health;
   return `<div class="stack">
     <div><h1>${esc(s.name)}</h1><p class="muted small">${s.age ? `בת ${s.age} · ` : ''}הצטרפה ב-${fmtDate(s.joinedAt)}${s.heard ? ` · הגיעה דרך ${esc(s.heard)}` : ''}</p></div>
+    ${(() => {
+      // שיעורים זמינים: כל הרכישות בתוקף שנשארו בהן שיעורים (כרטיסייה, שיעור בודד, ניסיון, הוספה ידנית)
+      const act = s.purchases.filter(p => p.remaining > 0 && p.expiresAt > now()).sort((a, b) => a.expiresAt - b.expiresAt);
+      const n = act.reduce((t, p) => t + p.remaining, 0), sb = subOf(s);
+      return `<div class="card" style="margin:0;padding:10px 14px">
+        <p class="small"><b>🎟️ שיעורים זמינים: ${n}</b>${n ? ` · ${act.map(p => `${p.remaining} עד ${fmtDate(p.expiresAt)}${p.note ? ` (${esc(p.note)})` : ''}`).join(' · ')}` : ''}</p>
+        ${sb ? `<p class="small" style="margin-top:4px">🔁 ${esc((S.subPlans || []).find(p => p.id === sb.plan_id)?.name || 'מנוי')} · ${sb.status === 'active' ? 'פעיל' : sb.status === 'failed' ? 'החיוב לא עבר' : sb.ends_at ? `בוטל, פעיל עד ${fmtDate(Date.parse(sb.ends_at))}` : 'בוטל'}</p>` : ''}
+      </div>`;
+    })()}
     <div class="row" style="gap:8px">
       ${s.phone ? `<a class="btn sm" href="${waLink(s.phone)}" target="_blank" rel="noopener">וואטסאפ</a>` : '<span class="tiny muted">אין לה טלפון במערכת</span>'}
       <span class="small muted" dir="ltr">${esc(s.phone)}</span>
