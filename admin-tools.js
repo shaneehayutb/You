@@ -187,7 +187,7 @@ function vClients() {
       <div class="card center"><p class="muted small">חדשות החודש</p><h2>${fresh}</h2></div>
     </div>
     <button class="btn block soft" style="margin-top:14px" data-act="adBroadcast">✉️ הודעה לכל הלקוחות</button>
-    ${LIVE ? (() => { intakesEnsureLoaded(); const open = (S.intakes || []).filter(x => !x.handled).length;
+    ${LIVE ? (() => { intakesEnsureLoaded(); adminEnsureLoaded(); const open = (S.intakes || []).filter(intakeOpen).length;
       return `<button class="btn block soft" style="margin-top:8px" data-act="adIntakes">📝 טפסי הרשמה מהאתר${open ? ` · <b>${open} חדשים</b>` : ''}</button>`; })() : ''}
 
     <div class="section-title"><h2>דורש תשומת לב</h2></div>
@@ -418,6 +418,14 @@ function intakesEnsureLoaded(force) {
 }
 const HEALTH_SHORT = ['מחלת לב / לחץ דם', 'כאב בחזה במנוחה', 'כאב בחזה ביום-יום', 'כאב בחזה במאמץ', 'סחרחורת', 'איבוד הכרה', 'אסתמה: תרופות', 'אסתמה: קוצר נשימה', 'משפחה: מחלת לב', 'משפחה: מוות פתאומי', 'פעילות רק בהשגחה', 'מחלה כרונית', 'הריון בסיכון'];
 const DANCE_SHORT = { joints: 'כאב/פציעה במפרקים', surgery: 'ניתוח ב-6 חודשים', pregnant: 'הריון / אחרי לידה' };
+function intakeHasUser(x) {
+  const st = students(); if (!st.length) return false;
+  const ph = String(x.phone || '').replace(/\D/g, '').slice(-9), em = String(x.email || '').trim().toLowerCase();
+  return st.some(s => s.id === x.user_id
+    || (ph.length >= 9 && String(s.phone || '').replace(/\D/g, '').slice(-9) === ph)
+    || (em && String(s.email || '').trim().toLowerCase() === em));
+}
+const intakeOpen = x => !x.handled && !intakeHasUser(x);
 function shIntakes({ id }) {
   const list = S.intakes || [];
   if (id) {
@@ -449,7 +457,8 @@ function shIntakes({ id }) {
   const row = x => `<button class="list-row plain" style="width:100%;text-align:right" data-act="adIntake" data-id="${x.id}">
       <span class="grow"><b>${esc(x.full_name)}</b><span class="tiny muted" style="display:block">${fmtDate(new Date(x.created_at))}${x.age ? ` · בת ${x.age}` : ''}${x.needs_cert ? ' · <b style="color:var(--rose-deep)">צריך אישור רפואי</b>' : ''}${x.photo === 'no' ? ' · 🚫 לא מצטלמת' : ''}</span></span>
       <span class="muted">‹</span></button>`;
-  const open = list.filter(x => !x.handled), done = list.filter(x => x.handled);
+  // מי שכבר יש לה משתמש באפליקציה — לא כפולה ב"חדשים" (היא מופיעה ברשימת הלקוחות, והטופס בתיק שלה)
+  const open = list.filter(intakeOpen), withUser = list.filter(x => !x.handled && intakeHasUser(x)), done = list.filter(x => x.handled);
   return `<div class="stack">
     <h1>טפסי הרשמה מהאתר</h1>
     <p class="small muted">למי שמגיעה לשיעור ראשון בלי האפליקציה. שולחים לה את הקישור:</p>
@@ -457,6 +466,7 @@ function shIntakes({ id }) {
       <button class="btn sm ghost" data-act="adCopy" data-v="${FORM_URL}">העתקה</button></div>
     <h3>חדשים (${open.length})</h3>
     <div class="card" style="padding:4px 18px;margin:0">${open.map(row).join('') || `<p class="muted small" style="padding:12px 0">${S.intakes ? 'אין טפסים חדשים' : 'טוען…'}</p>`}</div>
+    ${withUser.length ? `<details><summary class="small muted" style="padding:6px 0">כבר יש להן משתמש באפליקציה (${withUser.length})</summary><div class="card" style="padding:4px 18px;margin:0">${withUser.map(row).join('')}</div></details>` : ''}
     ${done.length ? `<details><summary class="small muted" style="padding:6px 0">טופלו (${done.length})</summary><div class="card" style="padding:4px 18px;margin:0">${done.map(row).join('')}</div></details>` : ''}
   </div>`;
 }
