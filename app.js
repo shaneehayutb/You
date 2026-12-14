@@ -233,7 +233,7 @@ const activePurchases = () => S.purchases.filter(p => p.remaining > 0 && p.expir
 const totalCredits = () => activePurchases().reduce((s, p) => s + p.remaining, 0);
 // כרטיסייה מתאימה: בתוקף ביום השיעור, ומאותו סוג (ריקוד / גמישות). הוספה ידנית מתאימה לכל שיעור
 const classKind = c => c.kind || (/גמישות/.test(c.title) ? 'flex' : 'dance');
-const purchaseKind = p => CONFIG.products.find(x => x.id === p.productId)?.kind || null;
+const purchaseKind = p => CONFIG.products.find(x => x.id === p.productId)?.kind || ({ gift_dance: 'dance', gift_flex: 'flex' })[p.productId] || null;
 const pickPurchase = c => activePurchases().find(p => p.expiresAt > c.start && (!purchaseKind(p) || purchaseKind(p) === classKind(c)));
 // שיעור ניסיון שכבר נקנה — לא מוצג שוב
 const trialUsed = id => S.purchases.some(p => p.productId === id);
