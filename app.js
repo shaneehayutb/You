@@ -1148,6 +1148,17 @@ function vAdmin() {
       <button class="card center rv-tile" data-act="adRevenue"><p class="muted small">הכנסות החודש ‹</p><h2>${typeof monthRevenue === 'function' ? monthRevenue() : 0}₪</h2></button>
     </div>
 
+    ${(() => {
+      // קישורים לשליחה ללקוחות — תמיד כאן, בלי לחפש
+      const links = [['🔗', 'האתר', 'https://shaneehayutb.github.io/You/'], ['📝', 'טופס הצהרת בריאות והרשמה', 'https://shaneehayutb.github.io/You/form.html']];
+      return `<div class="section-title"><h2>קישורים לשליחה</h2></div>
+      <div class="card" style="padding:4px 18px">${links.map(([ic, t, u]) => `<div class="list-row">
+        <span class="grow"><b>${ic} ${t}</b><span class="tiny muted" dir="ltr" style="display:block;word-break:break-all">${u}</span></span>
+        <button class="btn sm ghost" data-act="adCopy" data-v="${u}">העתקה</button>
+        <a class="btn sm ghost" href="https://wa.me/?text=${encodeURIComponent(u)}" target="_blank" rel="noopener">וואטסאפ</a>
+      </div>`).join('')}</div>`;
+    })()}
+
     ${typeof tasksBlock === 'function' ? tasksBlock() : ''}
 
     ${prevCls.length ? `<div class="section-title"><h2>שיעורים קודמים</h2></div>
