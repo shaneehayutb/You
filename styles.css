@@ -340,6 +340,8 @@ button.chip { cursor: pointer; transition: background .15s, border-color .15s; }
 .j-entry video, .compare video { width: 100%; border-radius: 14px; margin: 12px 0 6px; background: #2b1d21; display: block; aspect-ratio: 9 / 16; object-fit: cover; max-height: 360px; }
 .compare { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .compare video { margin: 0 0 6px; }
+.j-entry img[data-vid], .compare img[data-vid] { width: 100%; border-radius: 14px; margin: 12px 0 6px; background: #2b1d21; display: block; object-fit: cover; max-height: 420px; }
+.compare img[data-vid] { margin: 0 0 6px; aspect-ratio: 3 / 4; }
 .note-soft { background: var(--blush); border: 0; }
 .after { background: linear-gradient(140deg, #FFF8F3, #F9E6DE); margin-bottom: 14px; }
 label.btn { cursor: pointer; }

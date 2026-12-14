@@ -216,7 +216,7 @@ const VDB = {
 };
 const videoUrls = {};
 async function hydrateVideos() {
-  for (const el of document.querySelectorAll('video[data-vid]')) {
+  for (const el of document.querySelectorAll('video[data-vid], img[data-vid]')) {
     const k = el.dataset.vid;
     try {
       if (!videoUrls[k]) { const blob = await VDB.get(k); if (blob) videoUrls[k] = URL.createObjectURL(blob); }
@@ -360,19 +360,20 @@ function buy(productId) {
 
 async function attachVideo(bookingId, file) {
   if (!file) return;
-  if (!file.type.startsWith('video/')) return toast('זה לא נראה כמו סרטון');
-  if (file.size > 500 * 1024 * 1024) return toast('הסרטון גדול מדי (עד 500MB)');
+  const isImg = file.type.startsWith('image/');
+  if (!isImg && !file.type.startsWith('video/')) return toast('אפשר להעלות תמונה או סרטון');
+  if (file.size > 500 * 1024 * 1024) return toast('הקובץ גדול מדי (עד 500MB)');
   try {
     await VDB.put(bookingId, file);
     delete videoUrls[bookingId];
     const b = S.bookings.find(b => b.id === bookingId);
-    b.video = { name: file.name, at: now() };
+    b.video = { name: file.name, at: now(), type: isImg ? 'image' : 'video' };
     if (LIVE) setVideoMeta(bookingId, b.video);
-    save(); render(); toast('הסרטון נשמר — רק את רואה אותו 🤍');
-  } catch { toast('לא הצלחנו לשמור את הסרטון'); }
+    save(); render(); toast(isImg ? 'התמונה נשמרה, רק את רואה אותה 🤍' : 'הסרטון נשמר, רק את רואה אותו 🤍');
+  } catch { toast('לא הצלחנו לשמור את הקובץ'); }
 }
 async function removeVideo(bookingId) {
-  if (!confirm('למחוק את הסרטון?')) return;
+  if (!confirm('למחוק?')) return;
   try { await VDB.del(bookingId); } catch {}
   if (videoUrls[bookingId]) { URL.revokeObjectURL(videoUrls[bookingId]); delete videoUrls[bookingId]; }
   const b = S.bookings.find(b => b.id === bookingId);
@@ -996,6 +997,10 @@ function vSchedule() {
 }
 const sameDayAsToday = d => startOfDay(now()) === d;
 
+const isImgMedia = b => b.video?.type === 'image';
+const mediaEl = b => isImgMedia(b)
+  ? `<img data-vid="${b.id}" alt="התמונה שלך מהשיעור">`
+  : `<video data-vid="${b.id}" controls playsinline preload="metadata"></video>`;
 function journeyEntry({ b, c }) {
   return `<div class="card j-entry">
     <div class="row between">
@@ -1005,10 +1010,10 @@ function journeyEntry({ b, c }) {
         + c.songs.map(sg => `<a class="song" href="${esc(sg.url)}" target="_blank" rel="noopener">${ICON.music}<span><b>${esc(sg.title)}</b>${sg.artist ? ` · ${esc(sg.artist)}` : ''}</span><small>בספוטיפיי ‹</small></a>`).join('')
       : ''}
     ${b.video
-      ? `<video data-vid="${b.id}" controls playsinline preload="metadata"></video>
+      ? `${mediaEl(b)}
          <div class="row between tiny muted"><span class="row" style="gap:4px">${ICON.lock} רק את רואה</span><button class="link tiny" data-act="delVideo" data-id="${b.id}">מחיקה</button></div>`
-      : `<label class="upload">${ICON.video}<span>העלאת סרטון מהשיעור</span><small class="row" style="gap:4px">${ICON.lock} רק את רואה</small>
-           <input type="file" accept="video/*" hidden data-upload="${b.id}"></label>`}
+      : `<label class="upload">${ICON.video}<span>העלאת תמונה או סרטון מהשיעור</span><small class="row" style="gap:4px">${ICON.lock} רק את רואה</small>
+           <input type="file" accept="image/*,video/*" hidden data-upload="${b.id}"></label>`}
   </div>`;
 }
 
@@ -1021,7 +1026,7 @@ function vJourney() {
   const first = vids[vids.length - 1], latest = vids[0];
   return `${header('המסע שלי')}
     <div class="card center" style="padding:26px 18px">
-      <p class="muted small">רקדת איתנו</p>
+      <p class="muted small">היית איתנו</p>
       <div style="font-family:var(--serif);font-size:64px;line-height:1.1">${n}</div>
       <p>${n === 1 ? 'שיעור' : 'שיעורים'}</p>
       ${reached ? `<p class="feel-word" style="margin-top:10px">${esc(reached.label)}</p>` : '<p class="muted" style="margin-top:10px">המסע שלך מתחיל בשיעור הראשון ✨</p>'}
@@ -1032,14 +1037,14 @@ function vJourney() {
     ${n ? `<div class="section-title"><h2>ההתקדמות שלי</h2></div>
     ${vids.length >= 2 ? `<div class="card">
         <div class="compare">
-          <div><video data-vid="${first.b.id}" controls playsinline preload="metadata"></video><p class="small center">${fmtDate(first.c.start)} · ההתחלה</p></div>
-          <div><video data-vid="${latest.b.id}" controls playsinline preload="metadata"></video><p class="small center">${fmtDate(latest.c.start)} · היום</p></div>
+          <div>${mediaEl(first.b)}<p class="small center">${fmtDate(first.c.start)} · ההתחלה</p></div>
+          <div>${mediaEl(latest.b)}<p class="small center">${fmtDate(latest.c.start)} · היום</p></div>
         </div>
-        <p class="small muted center" style="margin-top:8px">${vids.length} סרטונים במסע שלך. תסתכלי כמה השתנית 🤍</p>
+        <p class="small muted center" style="margin-top:8px">${vids.length} תמונות וסרטונים במסע שלך. תסתכלי כמה השתנית 🤍</p>
       </div>`
-      : `<div class="card note-soft"><p class="small">העלי סרטונים מכמה שיעורים, ותוכלי לראות כאן את הסרטון הראשון שלך לצד האחרון.${vids.length === 1 ? ' יש לך כבר אחד, עוד אחד וזה מתחיל ✨' : ''}</p></div>`}
+      : `<div class="card note-soft"><p class="small">העלי תמונה או סרטון מכמה שיעורים (למשל השפגט בגמישות), ותוכלי לראות כאן את הראשון לצד האחרון.${vids.length === 1 ? ' יש לך כבר אחד, עוד אחד וזה מתחיל ✨' : ''}</p></div>`}
 
-    <div class="section-title"><h2>השיעורים שרקדת</h2></div>
+    <div class="section-title"><h2>השיעורים שלי</h2></div>
     ${list.map(journeyEntry).join('')}` : ''}`;
 }
 
