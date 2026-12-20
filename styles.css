@@ -21,6 +21,8 @@
 
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 html, body { margin: 0; }
+/* בלי זום בלחיצה כפולה (צביטה לזום נשארת, בשביל נגישות) */
+html, body, * { touch-action: manipulation; }
 body {
   background: var(--cream);
   color: var(--plum);
