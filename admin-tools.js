@@ -543,9 +543,9 @@ function vAdminProfile() {
       <button class="btn block soft" data-act="adSaveSubPrices">שמירת מחירי המנויים</button>
     </div>` : ''}
 
-    <div class="section-title"><h2>${LIVE && (S.subPlans || []).length ? 'שיעור בודד וכרטיסיות' : 'מחירים'}</h2></div>
+    <div class="section-title"><h2>${LIVE && (S.subPlans || []).length ? 'שיעור בודד ושיעור ניסיון' : 'מחירים'}</h2></div>
     <div class="card stack" style="margin:0">
-      ${CONFIG.products.map((p, i) => `<div>
+      ${CONFIG.products.map((p, i) => p.hidden ? '' : `<div>
         <b>${esc(p.name)}</b>
         <div class="row" style="margin-top:6px">
           <label class="field grow"><span>מחיר (₪)</span><input class="input" id="pr-price-${i}" type="number" value="${p.price}"></label>
