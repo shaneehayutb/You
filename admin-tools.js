@@ -545,7 +545,7 @@ function vAdminProfile() {
 
     <div class="section-title"><h2>${LIVE && (S.subPlans || []).length ? 'שיעור בודד ושיעור ניסיון' : 'מחירים'}</h2></div>
     <div class="card stack" style="margin:0">
-      ${CONFIG.products.map((p, i) => p.hidden ? '' : `<div>
+      ${CONFIG.products.map((p, i) => p.card ? '' : `<div>
         <b>${esc(p.name)}</b>
         <div class="row" style="margin-top:6px">
           <label class="field grow"><span>מחיר (₪)</span><input class="input" id="pr-price-${i}" type="number" value="${p.price}"></label>

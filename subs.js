@@ -138,22 +138,16 @@
 
   /* ---------- רכישה ---------- */
   function shSubShop() {
-    const s = sub(), single = CONFIG.products.find(p => p.id === 'single') || CONFIG.products[0];
-    const trials = s ? [] : CONFIG.products.filter(p => p.trial && !trialUsed(p.id));
-    // קודם שיעור ניסיון ושיעור בודד, אחר כך המנויים
-    const singleCard = single ? `<div class="card product" data-act="pick" data-id="${single.id}" role="button">
-        <div class="count">1</div>
-        <div class="grow"><h3>שיעור בודד</h3><p class="small muted">לשיעור ריקוד · בתוקף ${single.days} יום</p></div>
-        <div class="price">${single.price}₪</div></div>` : '';
+    const s = sub(), trial = CONFIG.products.find(p => p.trial && p.kind === 'flex');
+    // שיעור ניסיון: בתיאום ותשלום מראש בביט מול שחר — מוצג בהיר, בלי אפשרות לרכוש. שיעור בודד לא נמכר.
+    const trialCard = trial ? `<div class="card product" style="opacity:.5;cursor:default" aria-disabled="true">
+        <div class="count" style="font-size:20px">🧘‍♀️</div>
+        <div class="grow"><h3>${esc(trial.name)}</h3><p class="small muted">${trialUsed(trial.id) ? 'כבר עשית שיעור ניסיון 🤍' : 'בתיאום ותשלום מראש בביט מול שחר'}</p></div>
+        <div class="price">${trial.price}₪</div></div>` : '';
     return `<div class="stack">
-      <h1>${s ? 'שיעור נוסף' : 'בחירת מנוי'}</h1>
-      ${s ? `<p class="muted">יש לך מנוי פעיל (${esc(plan(s.plan).name)}). רוצה להגיע לשיעור נוסף?</p>${singleCard}`
-          : `${trials.length ? '<p class="small muted">רוצה קודם לנסות?</p>' : ''}
-      ${trials.map(p => `<div class="card product" data-act="pick" data-id="${p.id}" role="button">
-        <div class="count" style="font-size:20px">${p.kind === 'flex' ? '🧘‍♀️' : '💃'}</div>
-        <div class="grow"><h3>${esc(p.name)}</h3><p class="small muted">פעם אחת · בתוקף ${p.days} יום</p></div>
-        <div class="price">${p.price}₪</div></div>`).join('')}
-      ${singleCard}
+      <h1>${s ? 'המנוי שלך' : 'בחירת מנוי'}</h1>
+      ${s ? `<p class="muted">יש לך מנוי פעיל (${esc(plan(s.plan).name)}). רוצה להגיע ליותר שיעורים בשבוע? אפשר לשדרג את המנוי 🤍</p>`
+          : `${trialCard}
       <h3 style="margin-top:10px">מנוי חודשי</h3>
       <p class="muted small" style="margin-top:4px">מנוי שמתחדש לבד. המקום שלך נשמר בכל שבוע, ולא צריך להירשם כל פעם מחדש.</p>
       ${plans().map(p => `<div class="card product ${p.best ? 'featured' : ''}" ${p.soon ? 'style="opacity:.55"' : `data-act="sbPick" data-id="${p.id}" role="button"`}>

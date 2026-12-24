@@ -29,10 +29,10 @@ const CONFIG = {
   horizonDays: 60,     // שיעורים קבועים מוצגים תמיד חודשיים קדימה
   healthValidYears: 2, // הצהרת בריאות מתחדשת כל שנתיים (כמו בטופס הרשמי)
   products: [
-    { id: 'single', name: 'שיעור בודד',  credits: 1,  price: 75,  days: 21,  note: 'לשיעור ריקוד · בתוקף 21 יום', kind: 'dance' },
-    { id: 'trial_flex',  name: 'שיעור ניסיון גמישות', credits: 1, price: 60, days: 30, note: 'פעם אחת · לשיעור גמישות', kind: 'flex', trial: true },
-    { id: 'five',   name: 'כרטיסיית 5',  credits: 5,  price: 350, days: 60,  payments: 2, kind: 'dance', note: '70 ₪ לשיעור · בתוקף חודשיים', hidden: true },
-    { id: 'ten',    name: 'כרטיסיית 10', credits: 10, price: 670, days: 120, payments: 3, kind: 'dance', note: '67 ₪ לשיעור · בתוקף 4 חודשים', hidden: true },
+    { id: 'single', name: 'שיעור בודד',  credits: 1,  price: 75,  days: 21,  note: 'לשיעור ריקוד · בתוקף 21 יום', kind: 'dance', hidden: true },
+    { id: 'trial_flex',  name: 'שיעור ניסיון גמישות', credits: 1, price: 60, days: 30, note: 'פעם אחת · לשיעור גמישות', kind: 'flex', trial: true, hidden: true },
+    { id: 'five',   name: 'כרטיסיית 5',  credits: 5,  price: 350, days: 60,  payments: 2, kind: 'dance', note: '70 ₪ לשיעור · בתוקף חודשיים', hidden: true, card: true },
+    { id: 'ten',    name: 'כרטיסיית 10', credits: 10, price: 670, days: 120, payments: 3, kind: 'dance', note: '67 ₪ לשיעור · בתוקף 4 חודשים', hidden: true, card: true },
   ],
   milestones: [
     { n: 1,  label: 'הצעד הראשון' },
@@ -1269,8 +1269,8 @@ function shClass({ id }) {
 
 function shShop() {
   return `<div class="stack">
-    <h1>לרכישת שיעורים</h1>
-    <p class="muted">בחרי מה מתאים לך. התשלום מאובטח דרך תקבול.</p>
+    <h1>${CONFIG.products.some(p => !p.hidden) ? 'לרכישת שיעורים' : 'מנוי חודשי'}</h1>
+    ${CONFIG.products.some(p => !p.hidden) ? '<p class="muted">בחרי מה מתאים לך. התשלום מאובטח דרך תקבול.</p>' : ''}
     ${CONFIG.products.filter(p => !p.hidden && !(p.trial && trialUsed(p.id))).map(p => `
       <div class="card product ${p.featured ? 'featured' : ''}" data-act="pick" data-id="${p.id}" role="button">
         ${p.featured ? '<span class="badge">הכי משתלם</span>' : ''}
@@ -1278,6 +1278,11 @@ function shShop() {
         <div class="grow"><h3>${esc(p.name)}</h3><p class="small muted">${esc(p.note)}${p.payments ? ` · עד ${p.payments} תשלומים` : ''}</p></div>
         <div class="price">${p.price}₪</div>
       </div>`).join('')}
+    ${CONFIG.products.some(p => !p.hidden) ? '' : `<div class="card product" style="opacity:.5;cursor:default" aria-disabled="true">
+        <div class="count" style="font-size:20px">🧘‍♀️</div>
+        <div class="grow"><h3>שיעור ניסיון גמישות</h3><p class="small muted">בתיאום ותשלום מראש בביט מול שחר</p></div></div>
+      <p class="muted small">ההרשמה לשיעורים היא במנוי חודשי, עם מקום קבוע בכל שבוע 🤍</p>
+      ${S.user ? '' : '<button class="btn block rose" data-act="go" data-screen="auth">התחברות לבחירת מנוי</button>'}`}
   </div>`;
 }
 
