@@ -81,6 +81,10 @@ const ERR_HE = {
   booking_not_found: 'ההרשמה לא נמצאה',
   class_started: 'השיעור כבר התחיל',
   not_admin: 'רק שחר יכולה לעשות את זה',
+  merge_two_subs: 'לשני החשבונות יש מנוי פעיל. צריך לבטל אחד מהם לפני האיחוד',
+  merge_same: 'בחרת את אותו חשבון פעמיים',
+  merge_admin: 'אי אפשר לאחד את חשבון המנהלת',
+  merge_not_found: 'אחד החשבונות כבר לא קיים. רענני ונסי שוב',
   user_blocked: 'אי אפשר להירשם כרגע. כדאי לפנות לשחר',
   admin_cannot_delete: 'אי אפשר למחוק את החשבון של המנהלת',
   refund_failed: 'הזיכוי לא עבר בתקבול. אפשר לנסות שוב או לבדוק באתר של תקבול',
@@ -452,6 +456,8 @@ const API = {
         id: p.id, name: p.full_name || (p.phone ? 'בלי שם · ' + p.phone : p.email && !/privaterelay\.appleid\.com$/i.test(p.email) ? 'בלי שם · ' + p.email : 'בלי שם · נרשמה עם Apple'), phone: p.phone || '', email: p.email || '', photo: p.photo_consent || null, termsAt: p.terms_accepted_at ? Date.parse(p.terms_accepted_at) : null, archived: !!p.archived, age: p.age, heard: p.heard, joinedAt: ts(p.created_at), blocked: !!p.blocked,
         attended: mine.length,   // כל שיעור שעבר והיא הייתה רשומה אליו (חוץ מ'לא הגיעה')
         lastAt: Math.max(0, ...mine.map(b => ts(b.classes.starts_at))) || null,
+        firstAt: Math.min(Infinity, ...mine.map(b => ts(b.classes.starts_at))) || null,
+        apple: /privaterelay\.appleid\.com$/i.test(p.email || ''),
         // שיעור קרוב שהיא רשומה אליו (כדי שתופיע ב"פעילות" גם בלי כרטיסייה בתוקף)
         nextAt: Math.min(Infinity, ...books.filter(b => b.user_id === p.id && b.status === 'booked' && b.classes && ts(b.classes.starts_at) > Date.now()).map(b => ts(b.classes.starts_at))) || null,
         noShowAt: lastPast?.status === 'no_show' ? ts(lastPast.classes.starts_at) : null,   // השיעור האחרון שלה — שחר סימנה "לא הגיעה"
@@ -463,6 +469,7 @@ const API = {
     const nameOf = id => profs.find(p => p.id === id)?.full_name || '—';
     return { students, purchases, classes, subs: subs.map(x => ({ ...x, name: nameOf(x.user_id) })), bookings: books, health: hs };
   },
+  mergeClients(keep, dup) { return call(sb.rpc('admin_merge_clients', { p_keep: keep, p_dup: dup })); },
   markAttendance(bookingId, attended) { return call(sb.rpc('admin_mark_attendance', { p_booking: bookingId, p_attended: attended })); },
   updateClass(classId, { title, note, start, cap, all }) {
     return call(sb.rpc('admin_edit_class', { p_class: classId, p_title: title, p_note: note || '', p_starts_at: new Date(start).toISOString(), p_capacity: cap, p_all: !!all }));

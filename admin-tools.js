@@ -154,6 +154,13 @@ function attention() {
     if (!s.health || (s.health.validUntil && s.health.validUntil < now())) { why.push('עוד לא מילאה הצהרת בריאות'); msg ||= `היי ${fn} 🤍 לפני השיעור צריך למלא הצהרת בריאות קצרה באפליקציה`; }
     else if (s.health.needsCert && !s.health.cert) { why.push('חסר אישור רפואי'); msg ||= `היי ${fn} 🤍 רק תזכורת להעלות לאפליקציה אישור רפואי לפני השיעור הבא`; }
     if (subOf(s) && s.noShowAt && s.noShowAt > now() - 30 * DAY) { why.push(`מנויה · לא הגיעה ב-${fmtDate(s.noShowAt)}`); msg ||= `היי ${fn} 🤍 התגעגעתי אלייך בשיעור! הכול בסדר?`; }
+    // חדשה בלי מנוי: הגיעה לשיעור (ניסיון) או מילאה פרטים, ועברו 3 ימים בלי מנוי ובלי שיעור קרוב
+    const everSub = (S.adminData?.subs || []).some(x => x.user_id === s.id) || subOf(s);
+    const nextOk = s.nextAt && isFinite(s.nextAt);
+    if (!everSub && !nextOk && !s.archived && s.joinedAt > now() - 60 * DAY) {
+      if (s.firstAt && isFinite(s.firstAt) && s.lastAt && s.lastAt < now() - 3 * DAY) { why.unshift(`הגיעה לשיעור ב-${fmtDate(s.lastAt)} · עוד בלי מנוי`); msg = `היי ${fn} 🤍 היה כיף שבאת! אם בא לך להמשיך, המנוי שומר לך מקום קבוע בכל שבוע. נרשמים כאן: https://shaneehayutb.github.io/You/`; }
+      else if (!s.firstAt && s.joinedAt < now() - 3 * DAY) { why.unshift(`מילאה פרטים ב-${fmtDate(s.joinedAt)} · עוד בלי מנוי`); msg = `היי ${fn} 🤍 רוצה להמשיך איתנו? המנוי שומר לך מקום קבוע בכל שבוע. נרשמים כאן: https://shaneehayutb.github.io/You/`; }
+    }
     if (why.length && (S.attDismissed || {})[s.id] !== why.join(' · ')) out.push({ s, why: why.join(' · '), msg });
   }
   return out;
@@ -191,7 +198,7 @@ function vClients() {
       return `<button class="btn block soft" style="margin-top:8px" data-act="adIntakes">📝 טפסי הרשמה מהאתר${open ? ` · <b>${open} חדשים</b>` : ''}</button>`; })() : ''}
 
     <div class="section-title"><h2>דורש תשומת לב</h2></div>
-    ${att.length ? `<div class="card" style="padding:4px 18px">${att.slice(0, 6).map(({ s, why, msg }) => `
+    ${att.length ? `<div class="card" style="padding:4px 18px">${att.map(({ s, why, msg }) => `
       <div class="list-row">
         <button class="grow plain" data-act="adStudent" data-id="${s.id}"><b>${esc(s.name)}</b><p class="tiny muted">${esc(why)}</p></button>
         ${s.phone ? `<a class="btn sm ghost" href="${waLink(s.phone, msg)}" target="_blank" rel="noopener">וואטסאפ</a>` : ''}
@@ -399,6 +406,7 @@ function shStudent({ id }) {
 
     ${isActiveClient(s) ? `<p class="tiny muted center">יש לה מנוי, כרטיסייה או שיעור קרוב, ולכן היא ברשימת הפעילות.</p>` : `<button class="btn block soft" data-act="adArchive" data-id="${s.id}">${s.archived ? '↩︎ החזרה לרשימת הלקוחות' : 'הסרה מהרשימה'}</button>
     <p class="tiny muted center" style="margin-top:-6px">${s.archived ? 'היא ברשימת "הוסרו".' : 'היא לא נמחקת, רק עוברת ל"הוסרו". כל הפרטים שלה נשמרים.'} אם תקנה או תירשם לשיעור, תחזור לבד.</p>`}
+    ${LIVE ? `<button class="btn block ghost" data-act="adMergePick" data-id="${s.id}">🔗 איחוד עם חשבון כפול שלה</button>` : ''}
     <button class="btn block ghost" data-act="adBlock" data-id="${s.id}" style="color:var(--rose-deep)">${s.blocked ? 'ביטול החסימה' : 'חסימה (לא תוכל להירשם לשיעורים)'}</button>
   </div>`;
 }
@@ -863,7 +871,54 @@ function shMoveBooking({ bookingId, userId, fromClass, kind }) {
       <span class="grow"><b>${fmtDay(c.start)} · ${fmtTime(c.start)}</b><span class="tiny muted" style="display:block">${esc(c.title)} · ${left > 0 ? `נשארו ${left} מקומות` : 'מלא'}</span></span><span class="muted">‹</span></button>`; }).join('') || '<p class="small muted" style="padding:10px 0">אין שיעורים מתאימים</p>'}</div>
   </div>`;
 }
-window.EXTRA_SHEETS = { moveBooking: shMoveBooking, intakes: shIntakes, dirLink: shDirLink, clientFile: shClientFile, sales: shSales, revenue: shRevenue, adminClass: shAdminClass2, editClass: shEditClass, broadcast: shBroadcast, students: shStudents, student: shStudent };
+// איחוד חשבונות כפולים: בחירת החשבון השני, ואז מסך אישור (שום דבר לא קורה בלי אישור של שחר)
+const mergeWeight = s => (s.purchases || []).length * 3 + (s.attended || 0) * 2 + (s.termsAt ? 1 : 0) + (s.health ? 1 : 0) + (subOf(s) ? 5 : 0);
+const digits9 = p => String(p || '').replace(/\D/g, '').slice(-9);
+function mergeSummary(s) {
+  const sub = subOf(s), plan = sub && (S.subPlans || []).find(p => p.id === sub.plan_id);
+  return `<b>${esc(s.name)}</b>
+    <p class="tiny muted">${[s.phone ? 'טלפון ' + esc(s.phone) : 'בלי טלפון', s.apple ? 'Apple (מייל מוסתר)' : s.email ? esc(s.email) : 'בלי מייל'].join(' · ')}</p>
+    <p class="tiny muted">נפתח ב-${fmtDate(s.joinedAt)} · ${(s.purchases || []).length} רכישות · ${s.attended || 0} שיעורים${plan ? ` · מנוי ${esc(plan.name)}` : ''}</p>
+    <p class="tiny muted">${s.termsAt ? 'תקנון ✓' : 'בלי תקנון'} · ${s.health ? 'הצהרה ✓' : 'בלי הצהרה'}</p>`;
+}
+function shMergePick({ id }) {
+  const s = students().find(x => x.id === id);
+  if (!s) return '<p class="muted">לא נמצאה</p>';
+  const empty = x => !x.termsAt && !x.health && !(x.purchases || []).length && !x.attended;
+  const likely = x => (digits9(x.phone) && digits9(x.phone) === digits9(s.phone)) || (x.email && !x.apple && x.email.toLowerCase() === (s.email || '').toLowerCase()) || empty(x) !== empty(s) && (empty(x) || empty(s)) && Math.abs(x.joinedAt - s.joinedAt) < 45 * DAY;
+  const others = students().filter(x => x.id !== id && !x.blocked).sort((a, b) => (likely(b) - likely(a)) || a.name.localeCompare(b.name, 'he'));
+  const row = x => { const [keep, dup] = mergeWeight(x) > mergeWeight(s) ? [x.id, s.id] : [s.id, x.id];
+    return `<button class="list-row plain" style="width:100%;text-align:right" data-act="adMergeSel" data-keep="${keep}" data-dup="${dup}">
+      <span class="grow"><b>${esc(x.name)}</b><span class="tiny muted" style="display:block">${x.phone ? esc(x.phone) + ' · ' : ''}נפתח ב-${fmtDate(x.joinedAt)}${empty(x) ? ' · חשבון ריק' : ''}</span></span><span class="muted">‹</span></button>`; };
+  const top = others.filter(likely), rest = others.filter(x => !likely(x));
+  return `<div class="stack">
+    <h1>🔗 איחוד חשבונות</h1>
+    <p class="muted small">ל${esc(s.name)} יש עוד חשבון? בוחרים אותו, ובמסך הבא תראי בדיוק מה יקרה לפני שמאשרים.</p>
+    ${top.length ? `<h3>אולי זו היא</h3><div class="card" style="padding:2px 14px;margin:0">${top.map(row).join('')}</div>` : ''}
+    <h3>${top.length ? 'שאר הלקוחות' : 'כל הלקוחות'}</h3>
+    <div class="card" style="padding:2px 14px;margin:0">${rest.map(row).join('') || '<p class="small muted" style="padding:10px 0">אין</p>'}</div>
+  </div>`;
+}
+function shMergeConfirm({ keep, dup }) {
+  const k = students().find(x => x.id === keep), d = students().find(x => x.id === dup);
+  if (!k || !d) return '<p class="muted">אחד החשבונות לא נמצא</p>';
+  return `<div class="stack">
+    <button class="link small" data-act="adMergePick" data-id="${keep}" style="align-self:flex-start">→ חזרה</button>
+    <h1>לאחד את החשבונות?</h1>
+    <div class="card" style="margin:0"><p class="tiny muted">✓ החשבון שנשאר</p>${mergeSummary(k)}</div>
+    <div class="card" style="margin:0;opacity:.75"><p class="tiny muted">✕ החשבון שיימחק</p>${mergeSummary(d)}</div>
+    <button class="link small" data-act="adMergeSel" data-keep="${dup}" data-dup="${keep}">להשאיר דווקא את השני ⇅</button>
+    <div class="card" style="margin:0">
+      <p class="small">• כל הרכישות, השיעורים, המנוי, ההצהרה וההודעות עוברים לחשבון שנשאר.</p>
+      <p class="small">• היא תוכל להיכנס בכל דרך שנכנסה בעבר (Apple / Google / מייל), ותגיע לאותו חשבון.</p>
+      <p class="small">• פרטים שחסרים בחשבון שנשאר (טלפון, מייל, שם בעברית) נלקחים מהשני.</p>
+      <p class="small muted">אי אפשר לבטל את האיחוד אחרי שמאשרים.</p>
+    </div>
+    <button class="btn block rose" data-act="adMergeGo" data-keep="${keep}" data-dup="${dup}">כן, לאחד</button>
+    <button class="btn block ghost" data-act="adStudent" data-id="${keep}">ביטול</button>
+  </div>`;
+}
+window.EXTRA_SHEETS = { mergePick: shMergePick, mergeConfirm: shMergeConfirm, moveBooking: shMoveBooking, intakes: shIntakes, dirLink: shDirLink, clientFile: shClientFile, sales: shSales, revenue: shRevenue, adminClass: shAdminClass2, editClass: shEditClass, broadcast: shBroadcast, students: shStudents, student: shStudent };
 
 /* ---------- פעולות ---------- */
 const reopen = () => { renderSheet(); render(); };
@@ -1105,6 +1160,17 @@ document.addEventListener('click', e => {
         .catch(e => toast(errHe(e)));
     }
     case 'adDirCopy': { const v = el.dataset.v || ''; return (navigator.clipboard?.writeText(v) || Promise.reject()).then(() => toast('הועתק ✓'), () => toast(v)); }
+    case 'adMergePick': return openSheet({ type: 'mergePick', id });
+    case 'adMergeSel': return openSheet({ type: 'mergeConfirm', keep: el.dataset.keep, dup: el.dataset.dup });
+    case 'adMergeGo': {
+      const keep = el.dataset.keep, dup = el.dataset.dup, k = students().find(x => x.id === keep);
+      if (!confirm(`לאחד סופית? כל הנתונים יעברו ל${k?.name || 'החשבון שנשאר'}, והחשבון השני יימחק.`)) return;
+      return afterLive(() => API.mergeClients(keep, dup), 'החשבונות אוחדו ✓').then(() => {
+        if (S.adminData) S.adminData.students = (S.adminData.students || []).filter(x => x.id !== dup);
+        refreshAdminData()?.then?.(() => { if (ui.sheet?.type === 'student') renderSheet(); });
+        openSheet({ type: 'student', id: keep });
+      });
+    }
     case 'adMove': return openSheet({ type: 'moveBooking', bookingId: el.dataset.b, userId: el.dataset.u, fromClass: el.dataset.c, kind: el.dataset.k });
     case 'adMoveTo': {
       const c = cls(id), s = students().find(x => x.id === el.dataset.u);
